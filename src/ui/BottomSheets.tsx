@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Compass,
   Footprints,
+  LogOut,
   MapPin,
   Navigation,
   RotateCcw,
@@ -58,6 +59,7 @@ export const BottomSheets: React.FC = () => {
   const [accountError, setAccountError] = useState('');
   const [signingOut, setSigningOut] = useState(false);
   async function openAccount() {
+    setAccountError('');
     if (accountName) {
       setSigningOut(true);
       try {
@@ -406,12 +408,20 @@ export const BottomSheets: React.FC = () => {
                   icon: Settings,
                   onClick: () => setActiveSheet('settings'),
                 },
+                ...(accountName ? [{
+                  id: 'logout',
+                  label: signingOut ? 'Logging out…' : 'Log out',
+                  sub: accountName,
+                  icon: LogOut,
+                  onClick: openAccount,
+                }] : []),
               ].map((item) => {
                 const Icon = item.icon;
                 return (
                   <button
                     key={item.id}
                     type="button"
+                    disabled={item.id === 'logout' && signingOut}
                     onClick={item.onClick}
                     className="flex w-full items-center justify-between py-3.5 text-left hover:bg-[#F4F1EA]/60 px-1 rounded-lg"
                   >
@@ -430,6 +440,7 @@ export const BottomSheets: React.FC = () => {
                   </button>
                 );
               })}
+              {accountError && <p role="alert">{accountError}</p>}
             </div>
           </div>
         )}
@@ -621,7 +632,7 @@ export const BottomSheets: React.FC = () => {
                   className="mt-2.5 inline-flex items-center gap-2 rounded-full bg-[#EDE9FE] px-4 py-2 font-display text-xs font-bold text-[#5A4FE8]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  <span>{accountName ? 'Sign out' : 'Log in or create account'}</span>
+                  <span>{accountName ? 'Log out' : 'Log in or create account'}</span>
                 </button>
                 {accountError && <p role="alert">{accountError}</p>}
               </div>
