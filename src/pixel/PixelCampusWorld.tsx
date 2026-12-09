@@ -1,3 +1,4 @@
+import { worldToPixel } from './worldToPixel';
 import confetti from 'canvas-confetti';
 import {
   ChevronDown,
@@ -70,6 +71,7 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
   const profile = useCampusStore((s) => s.profile);
   const uiMode = useCampusStore((s) => s.uiMode);
   const activeSheet = useCampusStore((s) => s.activeSheet);
+  const demoMode = useCampusStore(s => s.demoMode);
   const currentBlockId = useCampusStore((s) => s.currentBlockId);
   const selectedPlaceId = useCampusStore((s) => s.selectedPlaceId);
   const selectDestination = useCampusStore((s) => s.selectDestination);
@@ -212,7 +214,7 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
 
   // Teleport player when changing current starting block via "I'm at:" picker
   useEffect(() => {
-    if (uiMode !== 'walk') {
+    if (demoMode && uiMode !== 'walk') {
       const b = getPixelBuilding(currentBlockId);
       if (b) {
         playerPosRef.current = { x: b.entranceX, y: b.entranceY };
@@ -224,7 +226,7 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
         cameraRef.current.y = b.entranceY;
       }
     }
-  }, [currentBlockId, uiMode]);
+  }, [currentBlockId, uiMode, demoMode]);
 
   // Recompute exact yellow-road 2D route whenever global selectedPlaceId or walk mode updates
   useEffect(() => {
@@ -639,7 +641,21 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
 
           let isWalking = false;
 
-          if ((isGlobalWalk || isLocalWalk) && waypoints.length > 0) {
+          if (!storeState.demoMode) {
+            if (storeState.liveFix) {
+              const target = worldToPixel(storeState.liveFix.world);
+              const pos = playerPosRef.current;
+              const dx = target.x - pos.x;
+              const dy = target.y - pos.y;
+              isWalking = Math.hypot(dx, dy) > 1;
+              const blend = 1 - Math.exp(-8 * dt);
+              pos.x += dx * blend;
+              pos.y += dy * blend;
+              if (isWalking) playerDirRef.current = Math.abs(dx) > Math.abs(dy)
+                ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+            }
+            playerAnimRef.current = isWalking ? 'walk' : 'idle';
+          } else if ((isGlobalWalk || isLocalWalk) && waypoints.length > 0) {
             const effectiveSpeed = isGlobalWalk ? currentSpeed : 1;
             if (effectiveSpeed === 0) {
               playerAnimRef.current = 'idle';
@@ -777,6 +793,8 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
           // ==========================================
           // 3. UPDATE SPRITE TEXTURES & DEPTH ORDER
           // ==========================================
+          playerSprite.visible = storeState.demoMode || !!storeState.liveFix;
+          petSprite.visible = playerSprite.visible;
           playerSprite.x = Math.round(playerPos.x);
           playerSprite.y = Math.round(playerPos.y);
           playerSprite.texture = getCachedPlayerTexture(
@@ -918,7 +936,7 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
             lastHudSync = now;
 
             // Sync global walk progress bar when walking a global route
-            if (isGlobalWalk && storeState.activeRoute && activeRouteTotalPxRef.current > 0) {
+            if (storeState.demoMode && isGlobalWalk && storeState.activeRoute && activeRouteTotalPxRef.current > 0) {
               const ratio = Math.min(1, walkedPxRef.current / activeRouteTotalPxRef.current);
               const distM = ratio * storeState.activeRoute.totalDistanceM;
               const nearestId = storeState.currentBlockId;
@@ -1038,7 +1056,7 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
     cameraRef.current.targetY = null;
   };
 
-  const showDpad = uiMode === 'explore' && activeSheet === 'none' && !local2DWalk;
+  const showDpad = demoMode && uiMode === 'explore' && activeSheet === 'none' && !local2DWalk;
 
   const dpadPointerProps = (dir: PixelDirection) => ({
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -1244,11 +1262,12 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
                 </button>
                 <button
                   type="button"
+                  disabled={!demoMode}
                   onClick={startLocal2DWalk}
                   className="min-h-[44px] flex-[1.6] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#5A4FE8] font-sans text-sm font-bold text-white hover:bg-[#483DD4] active:scale-[0.98]"
                 >
                   <Navigation className="h-4 w-4" />
-                  <span>Let&apos;s Go</span>
+                  <span>{demoMode ? "Let's Go" : 'Demo-only destination'}</span>
                 </button>
               </div>
             </div>

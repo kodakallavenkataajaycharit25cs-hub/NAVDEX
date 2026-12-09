@@ -1,3 +1,5 @@
+import type { LiveFix } from '../location/watchCampusGps';
+import { distanceXZ } from '../navigation/projection';
 import { create } from 'zustand';
 import { PLACES_BY_ID } from '../data/campusPlaces';
 import { CampusEvent, SEEDED_EVENTS } from '../data/campusEvents';
@@ -36,6 +38,8 @@ export interface CampusStoreState {
   profile: UserCharacterProfile;
   demoMode: boolean;
   locationSource: LocationSource;
+  liveFix: LiveFix | null;
+  updateLiveFix: (fix: LiveFix) => void;
   offCampusBanner: boolean;
   currentBlockId: string;
   clusterCandidates: string[];
@@ -84,6 +88,23 @@ export const useCampusStore = create<CampusStoreState>((set, get) => ({
   profile: persisted.profile,
   demoMode: persisted.demoMode,
   locationSource: persisted.demoMode ? 'manual' : 'gps',
+  liveFix: null,
+  updateLiveFix: (fix) => {
+    const state = get();
+    if (state.demoMode) return;
+    const snap = evaluateCampusLocation(fix.world);
+    set({ liveFix: fix, currentBlockId: snap.nearestBlockId, clusterCandidates: snap.clusterCandidates, locationSource: 'gps' });
+    if (state.uiMode === 'walk' && state.activeRoute && state.selectedPlaceId) {
+      const dest = PLACES_BY_ID[state.selectedPlaceId];
+      const remaining = distanceXZ(fix.world, dest.worldPos);
+      if (fix.accuracy <= dest.arrivalRadiusM && remaining <= dest.arrivalRadiusM) {
+        get().triggerArrival();
+      } else {
+        const progress = Math.max(0, state.activeRoute.totalDistanceM - remaining * 1.18);
+        get().syncWalkProgressFromFrame(progress, snap.nearestBlockId);
+      }
+    }
+  },
   offCampusBanner: false,
   currentBlockId: initialSnap.nearestBlockId,
   clusterCandidates: initialSnap.clusterCandidates,
@@ -127,6 +148,7 @@ export const useCampusStore = create<CampusStoreState>((set, get) => ({
   setCurrentBlock: (blockId, source = 'manual') => {
     const place = PLACES_BY_ID[blockId];
     if (!place) return;
+    if (source === 'manual' && !get().demoMode) get().setDemoMode(true);
     const snap = evaluateCampusLocation(place.worldPos);
     teleportCharacterInRef(
       place.entranceVisualPos.x,
@@ -176,7 +198,7 @@ export const useCampusStore = create<CampusStoreState>((set, get) => ({
     const route = findRoute(startId, targetId);
     if (!route.ok) return;
 
-    if (startId === targetId || route.totalDistanceM === 0) {
+    if (get().demoMode && (startId === targetId || route.totalDistanceM === 0)) {
       set({
         selectedPlaceId: targetId,
         activeRoute: route,
@@ -272,6 +294,7 @@ export const useCampusStore = create<CampusStoreState>((set, get) => ({
   setDemoMode: (enabled) => {
     set({
       demoMode: enabled,
+      liveFix: null,
       locationSource: enabled ? 'manual' : 'gps',
     });
     safeSaveStorage({

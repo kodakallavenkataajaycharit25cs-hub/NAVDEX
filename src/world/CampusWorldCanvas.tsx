@@ -362,7 +362,23 @@ const WorldSimulationAndCamera: React.FC = () => {
     const clampedDelta = Math.min(0.1, delta);
     const now = clock.getElapsedTime();
 
-    if (uiMode === 'walk' && activeRoute && activeRoute.pawTrailPoints.length > 1) {
+    const location = useCampusStore.getState();
+    if (!location.demoMode && (uiMode === 'walk' || uiMode === 'explore' || uiMode === 'arrived')) {
+      const fix = location.liveFix;
+      worldMotionRef.charSpeedMps = 0;
+      if (fix) {
+        const dx = fix.world.x - worldMotionRef.charX;
+        const dz = fix.world.z - worldMotionRef.charZ;
+        const blend = 1 - Math.exp(-8 * clampedDelta);
+        worldMotionRef.charX += dx * blend;
+        worldMotionRef.charZ += dz * blend;
+        if (Math.hypot(dx, dz) > 0.2) {
+          worldMotionRef.charHeading = Math.atan2(dx, dz);
+          worldMotionRef.charSpeedMps = Math.min(2, Math.hypot(dx, dz));
+          worldMotionRef.ringBuffer.push({ x: worldMotionRef.charX, z: worldMotionRef.charZ }, worldMotionRef.charHeading);
+        }
+      }
+    } else if (uiMode === 'walk' && activeRoute && activeRoute.pawTrailPoints.length > 1) {
       const pts = activeRoute.pawTrailPoints;
       const totalRouteDist = pts[pts.length - 1].distFromStart;
 

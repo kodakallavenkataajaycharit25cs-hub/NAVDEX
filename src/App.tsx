@@ -1,11 +1,6 @@
-import { Box, Compass, Map as MapIcon } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
-import {
-  evaluateCampusLocation,
-  isWithinCampusGeofence,
-  smoothWorldPosition,
-} from './location/locationEngine';
-import { gpsToWorld, WorldXZ } from './navigation/projection';
+import { Box, Map as MapIcon } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { LiveGpsControl } from './ui/LiveGpsControl';
 import { PixelCampusWorld } from './pixel/PixelCampusWorld';
 import { PixelCustomizationStudio } from './pixel/PixelCustomizationStudio';
 import { useCampusStore } from './store/useCampusStore';
@@ -16,14 +11,10 @@ import { WalkAndArrivalHUD } from './ui/WalkAndArrivalHUD';
 import { CampusWorldCanvas } from './world/CampusWorldCanvas';
 
 export const App: React.FC = () => {
-  const demoMode = useCampusStore((s) => s.demoMode);
   const announcement = useCampusStore((s) => s.announcement);
-  const setCurrentBlock = useCampusStore((s) => s.setCurrentBlock);
-  const setDemoMode = useCampusStore((s) => s.setDemoMode);
   const uiMode = useCampusStore((s) => s.uiMode);
   const setUIMode = useCampusStore((s) => s.setUIMode);
 
-  const smoothedGpsRef = useRef<WorldXZ | null>(null);
 
   // View Mode: 'pixel' (final 2D world & character designs) vs '3d' (3D clay diorama)
   const [worldView, setWorldView] = useState<'pixel' | '3d'>('pixel');
@@ -37,39 +28,6 @@ export const App: React.FC = () => {
       setPixelStudioOpen(false);
     }
   }, [uiMode, worldView]);
-
-  // Unified Geolocation Watcher when Live GPS Mode is toggled on (4s timeout + 320m geofence)
-  useEffect(() => {
-    if (demoMode || typeof navigator === 'undefined' || !navigator.geolocation) {
-      return;
-    }
-
-    const watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        const coord = { lat: pos.coords.latitude, lon: pos.coords.longitude };
-        if (!isWithinCampusGeofence(coord)) {
-          setDemoMode(true);
-          setCurrentBlock('GATE', 'manual');
-          return;
-        }
-        const rawWorld = gpsToWorld(coord);
-        const smoothed = smoothWorldPosition(smoothedGpsRef.current, rawWorld, 0.35);
-        smoothedGpsRef.current = smoothed;
-        const snap = evaluateCampusLocation(smoothed);
-        setCurrentBlock(snap.nearestBlockId, 'gps');
-      },
-      () => {
-        setDemoMode(true);
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 4000,
-        maximumAge: 2000,
-      }
-    );
-
-    return () => navigator.geolocation.clearWatch(watchId);
-  }, [demoMode, setCurrentBlock, setDemoMode]);
 
   return (
     <main className="relative h-[100dvh] w-screen overflow-hidden select-none bg-[#2B7A3B]">
@@ -87,13 +45,7 @@ export const App: React.FC = () => {
 
       {/* Top Floating View Mode Switcher (Soft Diorama flat surfaces, zero blur, zero emoji, safe-area aware) */}
       <header className="pointer-events-none fixed top-[max(0.75rem,env(safe-area-inset-top,0px))] inset-x-0 z-30 mx-auto flex w-full max-w-[430px] items-center justify-between gap-2 px-3 sm:px-4">
-        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full bg-[#FFFDF9] px-2.5 sm:px-3 py-1.5 border border-[#1D2440]/10 shadow-pill">
-          <Compass className="h-4 w-4 shrink-0 text-[#5A4FE8]" />
-          <span className="whitespace-nowrap font-display text-xs font-semibold text-[#1D2440] tracking-wide">
-            CAMPUS WORLD
-          </span>
-        </div>
-
+        <LiveGpsControl />
         <div className="pointer-events-auto flex shrink-0 items-center rounded-full bg-[#FFFDF9] p-1 border border-[#1D2440]/10 shadow-pill">
           <button
             type="button"
