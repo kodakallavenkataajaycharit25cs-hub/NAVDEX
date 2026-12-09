@@ -99,7 +99,7 @@ const RAW_PLACES: RawPlaceSpec[] = [
     category: 'engineering',
     categoryLabel: 'Engineering Block',
     roofColor: '#255AE6', // Bruno Simon Royal Cobalt Blue
-    aliases: ['e1', 'e1 block', 'engineering 1'],
+    aliases: ['e1', 'e1 block', 'ece', 'ece block', 'electronics', 'engineering 1'],
     description: 'North-west engineering lecture halls and foundational labs.',
     lat: 12.9024889,
     lon: 77.5181543,
@@ -114,7 +114,7 @@ const RAW_PLACES: RawPlaceSpec[] = [
     category: 'engineering',
     categoryLabel: 'Center of Excellence',
     roofColor: '#3B82F6', // Luminous Electric Blue
-    aliases: ['coe', 'coe block', 'center of excellence', 'research'],
+    aliases: ['coe', 'coe block', 'it', 'it block', 'ise', 'information technology', 'aiml', 'ai/ml', 'cyber', 'center of excellence', 'research'],
     description: 'Center of Excellence housing robotics, AI research, and innovation labs.',
     lat: 12.9023767,
     lon: 77.5181238,
@@ -129,7 +129,7 @@ const RAW_PLACES: RawPlaceSpec[] = [
     category: 'food',
     categoryLabel: 'Food & Canteen',
     roofColor: '#F59E0B', // Warm Golden Ochre
-    aliases: ['c1', 'canteen 1', 'food', 'coffee', 'snacks'],
+    aliases: ['c1', 'canteen', 'canteen 1', 'cafeteria', 'food', 'coffee', 'snacks'],
     description: 'North lawn canteen serving hot filter coffee, dosas, and quick bites.',
     lat: 12.9021100,
     lon: 77.5181952,
@@ -174,7 +174,7 @@ const RAW_PLACES: RawPlaceSpec[] = [
     category: 'engineering',
     categoryLabel: 'Computer Science',
     roofColor: '#1D4ED8', // Deep Sapphire Blue
-    aliases: ['cse', 'computer science', 'cs', 'coding', 'labs'],
+    aliases: ['cse', 'cse block', 'computer science', 'cs', 'it', 'it block', 'coding', 'labs'],
     description: 'Department of Computer Science & Engineering, coding labs, and seminar rooms.',
     lat: 12.9019815,
     lon: 77.5179359,
@@ -279,7 +279,7 @@ const RAW_PLACES: RawPlaceSpec[] = [
     category: 'academic',
     categoryLabel: 'Central Library',
     roofColor: '#8B5CF6',
-    aliases: ['lib', 'library', 'books', 'reading room', 'study'],
+    aliases: ['lib', 'library', 'nb', 'new block', 'books', 'reading room', 'study'],
     description: 'Quiet multi-level central library, digital archives, and group study pods.',
     lat: 12.9008680,
     lon: 77.5177878,
@@ -369,7 +369,7 @@ const RAW_PLACES: RawPlaceSpec[] = [
     category: 'academic',
     categoryLabel: 'Innovation & Incubation',
     roofColor: '#8B5CF6',
-    aliases: ['sic', 'sic block', 'incubation', 'startup'],
+    aliases: ['sic', 'sic block', 'first grade', 'first grade clg', 'incubation', 'startup'],
     description: 'Student Innovation Center and maker space on the west avenue.',
     lat: 12.9005785,
     lon: 77.5175464,

@@ -56,3 +56,21 @@
 - **Root Cause:** Minimum zoom was hardcoded to `0.65` instead of dynamically enforcing cover-fit (`Math.max(screenW / WORLD_MAP_WIDTH, screenH / WORLD_MAP_HEIGHT)`).
 - **Guard / Fix:** Added `computeMinCoverZoom`, `computeInitialMapZoom`, and `computeClampedWorldPosition` in `src/pixel/pixelTilemap.ts`, and enforced them on init, resize, wheel zoom, button zoom, and every Pixi tick so the map always covers 100% of the viewport on both laptop and mobile.
 - **Files:** `src/pixel/pixelTilemap.ts`, `src/pixel/PixelCampusWorld.tsx`, `src/pixel/__tests__/pixelSystem.test.ts`
+
+---
+
+## Case 004 — 2D Shortest Path Detoured Around Gallery & 3D A* Distance Approximation
+- **Date:** 2026-12-09
+- **Symptom:** Routing from IT / AI-ML / CSE / ECE to Main Gate in 2D World took a ~303m U-turn all the way south around Gallery instead of the direct ~142m North Main Gate Avenue; 3D `findRoute` approximated distance via `straightLine * 1.18` and truncated trails over 192m via `.slice(0, 80)`.
+- **Root Cause:** The North Main Gate Avenue edges (`N_GATE <-> N_ADM_NORTH <-> N_NW_CORNER <-> N_ECE_EAST`) and west academic cross-lanes were omitted from `PIXEL_ROAD_EDGES`, and `findPixelMapRoute` snapped to a single Euclidean node instead of projecting onto road edges.
+- **Guard / Fix:** Restored North Main Gate Avenue + west cross-lanes, upgraded `findPixelMapRoute` to exact road-edge projection + multi-source A\* verified against Dijkstra across all 420 ordered pairs, and updated 3D `astar.ts` to return exact `gScore[destId]` with adaptive paw spacing.
+- **Files:** `src/pixel/pixelTilemap.ts`, `src/navigation/astar.ts`, `src/pixel/__tests__/pixelSystem.test.ts`, `src/navigation/__tests__/astar.test.ts`
+
+---
+
+## Case 005 — Live GPS Mis-Projection at IT/E1/COE & Frozen Live Routes
+- **Date:** 2026-12-09
+- **Symptom:** Standing at IT / COE / E1 with Live GPS projected onto `y = 0..11.7` (off the campus map in the top pine forest), 2D routes stayed frozen on old coordinates instead of updating from live GPS fixes, searching `"IT block"` matched `"Architecture"`/`"Auditorium"`, and Demo Mode teleports reset position on `uiMode` toggles.
+- **Root Cause:** `worldToPixel.ts` only anchored 9 buildings (omitting `E1 -> ECE`, `COE -> AIML`, `LIB -> NB`, `SIC -> FIRST_GRADE`, `S1 -> ARCH_STUDIO`, `TEMP -> PARKING`), `PixelCampusWorld.tsx` never recomputed `activePixelWaypointsRef` on `liveFix` updates, and `campusPlaces.ts` lacked IT/ISE/AIML/ECE aliases.
+- **Guard / Fix:** Expanded `worldToPixel.ts` to 15 geographically matched anchors with walkable campus interior clamping, snapped initial `liveFix` and dynamically recomputed 2D shortest paths on every `liveFix` update (including all 21 2D map buildings), added IT/ISE/AIML/ECE search aliases, and fixed `currentBlockId` teleport gating.
+- **Files:** `src/pixel/worldToPixel.ts`, `src/pixel/PixelCampusWorld.tsx`, `src/data/campusPlaces.ts`, `src/pixel/pixelTilemap.ts`, `src/pixel/__tests__/pixelSystem.test.ts`

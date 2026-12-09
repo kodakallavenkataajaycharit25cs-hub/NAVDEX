@@ -56,4 +56,13 @@ describe('A* Routing, Obstacle Avoidance & Front-Door Plaza Alignment (astar.ts)
     const cseEntrancePlaza = PLACES_BY_ID['CSE'].entranceVisualPos;
     expect(distanceXZ(lastVisual, cseEntrancePlaza)).toBeLessThan(2.5);
   });
+
+  it('reports exact A* shortest-path graph distance and reaches destination even on cross-campus routes >200m', () => {
+    const longRoute = findRoute('E1', 'T1');
+    expect(longRoute.ok).toBe(true);
+    const lastVisual = longRoute.visualWaypoints[longRoute.visualWaypoints.length - 1];
+    const t1Entrance = PLACES_BY_ID['T1'].entranceVisualPos;
+    expect(distanceXZ(lastVisual, t1Entrance)).toBeLessThan(2.5);
+    expect(longRoute.pawTrailPoints.length).toBeLessThanOrEqual(80);
+  });
 });

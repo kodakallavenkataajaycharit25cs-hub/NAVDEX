@@ -218,13 +218,22 @@ export function findRoute(
         );
       }
 
-      const pawTrailPoints = samplePolylineEvery(rawVisualWaypoints, 2.4, true).slice(0, 80);
+      // Adaptive paw spacing guarantees <= 80 instanced paws while ALWAYS reaching the exact destination plaza
+      let approxVisualLen = 0;
+      for (let i = 0; i < rawVisualWaypoints.length - 1; i++) {
+        approxVisualLen += distanceXZ(rawVisualWaypoints[i], rawVisualWaypoints[i + 1]);
+      }
+      const adaptiveSpacingM = Math.max(2.4, approxVisualLen / 72);
+      const sampledPaws = samplePolylineEvery(rawVisualWaypoints, adaptiveSpacingM, true);
+      const pawTrailPoints =
+        sampledPaws.length <= 80
+          ? sampledPaws
+          : [...sampledPaws.slice(0, 79), sampledPaws[sampledPaws.length - 1]];
       const visualWaypoints = pawTrailPoints.map((p) => ({ x: p.x, z: p.z }));
 
-      const totalDistanceM = Math.max(
-        12,
-        Math.round(distanceXZ(startNode.worldPos, destNode.worldPos) * 1.18)
-      );
+      // Case 004: Report exact A* shortest-path graph distance (gScore[destId]), never a straight-line guess
+      const shortestGraphDistM = gScore[destId] ?? distanceXZ(startNode.worldPos, destNode.worldPos);
+      const totalDistanceM = Math.max(8, Math.round(shortestGraphDistM));
       const estimatedMinutes = Math.max(1, Math.round(totalDistanceM / (WALKING_SPEED_MPS * 60)));
       const estimatedSteps = Math.max(15, Math.round(totalDistanceM / STEP_LENGTH_M));
       const directions = generateDirections(nodeIds, graph);

@@ -1,12 +1,38 @@
 import { PLACES_BY_ID } from '../data/campusPlaces';
 import { WorldXZ } from '../navigation/projection';
-import { PIXEL_BUILDINGS_BY_ID, WORLD_MAP_HEIGHT, WORLD_MAP_WIDTH } from './pixelTilemap';
+import { PIXEL_BUILDINGS_BY_ID } from './pixelTilemap';
 
-// Only pair landmarks whose IDs directly match in both datasets.
-const anchors = ['GATE', 'ARC', 'PU', 'ADM', 'CSE', 'GAL', 'ME', 'MBA', 'AUDI'].map(id => ({
-  world: PLACES_BY_ID[id].worldPos,
-  pixel: PIXEL_BUILDINGS_BY_ID[id],
+// Case 005: Pair all geographically aligned GPS landmarks to their 2D map entrances so
+// north-west tech blocks (E1/ECE, COE/IT/AIML, CSE) and south-west wings (LIB/NB, SIC, S1)
+// never extrapolate off the map into the outer forest border.
+const ANCHOR_PAIRS: Array<[string, string]> = [
+  ['GATE', 'GATE'],
+  ['ARC', 'ARC'],
+  ['PU', 'PU'],
+  ['ADM', 'ADM'],
+  ['E1', 'ECE'],
+  ['COE', 'AIML'],
+  ['CSE', 'CSE'],
+  ['LIB', 'NB'],
+  ['SIC', 'FIRST_GRADE'],
+  ['S1', 'ARCH_STUDIO'],
+  ['AUDI', 'AUDI'],
+  ['GAL', 'GAL'],
+  ['ME', 'ME'],
+  ['MBA', 'MBA'],
+  ['TEMP', 'PARKING'],
+];
+
+const anchors = ANCHOR_PAIRS.map(([gpsId, pixelId]) => ({
+  world: PLACES_BY_ID[gpsId].worldPos,
+  pixel: PIXEL_BUILDINGS_BY_ID[pixelId],
 }));
+
+// Keep projected GPS coordinates within the walkable campus interior (inside the forest cliffs)
+const CAMPUS_MIN_X = 114;
+const CAMPUS_MAX_X = 1260;
+const CAMPUS_MIN_Y = 92;
+const CAMPUS_MAX_Y = 1020;
 
 function affinePixel(world: WorldXZ) {
   const [a, b, c] = anchors;
@@ -39,7 +65,7 @@ export function worldToPixel(world: WorldXZ) {
     weights += weight;
   }
   return {
-    x: Math.min(WORLD_MAP_WIDTH, Math.max(0, base.x + dx / weights)),
-    y: Math.min(WORLD_MAP_HEIGHT, Math.max(0, base.y + dy / weights)),
+    x: Math.min(CAMPUS_MAX_X, Math.max(CAMPUS_MIN_X, base.x + dx / weights)),
+    y: Math.min(CAMPUS_MAX_Y, Math.max(CAMPUS_MIN_Y, base.y + dy / weights)),
   };
 }

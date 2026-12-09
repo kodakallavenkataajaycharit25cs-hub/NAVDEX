@@ -71,10 +71,12 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
   const profile = useCampusStore((s) => s.profile);
   const uiMode = useCampusStore((s) => s.uiMode);
   const activeSheet = useCampusStore((s) => s.activeSheet);
-  const demoMode = useCampusStore(s => s.demoMode);
+  const demoMode = useCampusStore((s) => s.demoMode);
+  const liveFix = useCampusStore((s) => s.liveFix);
   const currentBlockId = useCampusStore((s) => s.currentBlockId);
   const selectedPlaceId = useCampusStore((s) => s.selectedPlaceId);
   const selectDestination = useCampusStore((s) => s.selectDestination);
+  const setCurrentBlock = useCampusStore((s) => s.setCurrentBlock);
   const triggerArrival = useCampusStore((s) => s.triggerArrival);
   const syncWalkProgress = useCampusStore((s) => s.syncWalkProgressFromFrame);
 
@@ -88,11 +90,15 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
     charConfigRef.current = profileToPixelConfig(profile);
   }, [profile]);
 
-  // Initial Spawn Position: Main Gate entrance on campus-world-map.jpg
-  const gateBuilding = getPixelBuilding('GATE') ?? PIXEL_BUILDINGS[0];
-  const spawnX = gateBuilding.entranceX;
-  const spawnY = gateBuilding.entranceY;
+  // Case 005: Initial spawn matches active liveFix or currentBlockId (not hardcoded GATE)
+  const initialBuilding =
+    getPixelBuilding(currentBlockId) ?? getPixelBuilding('GATE') ?? PIXEL_BUILDINGS[0];
+  const initialLivePx = !demoMode && liveFix ? worldToPixel(liveFix.world) : null;
+  const spawnX = initialLivePx ? initialLivePx.x : initialBuilding.entranceX;
+  const spawnY = initialLivePx ? initialLivePx.y : initialBuilding.entranceY;
 
+  const lastSyncedBlockRef = useRef<string>(currentBlockId);
+  const hasSnappedLiveFixRef = useRef<boolean>(!!initialLivePx);
   const playerPosRef = useRef({ x: spawnX, y: spawnY });
   const playerDirRef = useRef<PixelDirection>('down');
   const playerAnimRef = useRef<PixelAnimState>('idle');
@@ -147,7 +153,9 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
   const isSprintingRef = useRef(false);
   const [isSprinting, setIsSprinting] = useState(false);
 
-  const [currentAreaName, setCurrentAreaName] = useState<string>('MAIN GATE');
+  const [currentAreaName, setCurrentAreaName] = useState<string>(
+    initialBuilding.name.toUpperCase()
+  );
   const [nearbyBuilding, setNearbyBuilding] = useState<PixelBuildingDef | null>(null);
   const nearbyBuildingRef = useRef<PixelBuildingDef | null>(null);
   useEffect(() => {
@@ -170,7 +178,10 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
   // Open either global destination card (for CAMPUS_PLACES) or local 2D card (for 2D-only map buildings)
   const handleSelectMapBuilding = useCallback(
     (building: PixelBuildingDef) => {
-      const route = findPixelMapRoute(playerPosRef.current, building.id);
+      const store = useCampusStore.getState();
+      const originPx =
+        !store.demoMode && store.liveFix ? worldToPixel(store.liveFix.world) : playerPosRef.current;
+      const route = findPixelMapRoute(originPx, building.id);
       activePixelWaypointsRef.current = route.ok ? route.waypoints : [];
       activeRouteTotalPxRef.current = route.totalPixelDist;
       waypointIdxRef.current = 0;
@@ -212,21 +223,72 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
     }
   }, [uiMode, triggerPetEmote]);
 
-  // Teleport player when changing current starting block via "I'm at:" picker
+  // Case 005: Only teleport player in Demo Mode when currentBlockId genuinely changes (never reset on Stop/Explore)
   useEffect(() => {
-    if (demoMode && uiMode !== 'walk') {
-      const b = getPixelBuilding(currentBlockId);
-      if (b) {
-        playerPosRef.current = { x: b.entranceX, y: b.entranceY };
-        petPosRef.current = { x: b.entranceX - 20, y: b.entranceY + 4 };
-        breadcrumbsRef.current = [{ x: b.entranceX - 10, y: b.entranceY }];
-        cameraRef.current.targetX = null;
-        cameraRef.current.targetY = null;
-        cameraRef.current.x = b.entranceX;
-        cameraRef.current.y = b.entranceY;
-      }
+    if (!demoMode) {
+      hasSnappedLiveFixRef.current = false;
+      return;
+    }
+    if (uiMode === 'walk') return;
+    if (currentBlockId === lastSyncedBlockRef.current) return;
+    lastSyncedBlockRef.current = currentBlockId;
+    const b = getPixelBuilding(currentBlockId);
+    if (b) {
+      playerPosRef.current = { x: b.entranceX, y: b.entranceY };
+      petPosRef.current = { x: b.entranceX - 20, y: b.entranceY + 4 };
+      breadcrumbsRef.current = [{ x: b.entranceX - 10, y: b.entranceY }];
+      cameraRef.current.targetX = null;
+      cameraRef.current.targetY = null;
+      cameraRef.current.x = b.entranceX;
+      cameraRef.current.y = b.entranceY;
+      setCurrentAreaName(b.name.toUpperCase());
     }
   }, [currentBlockId, uiMode, demoMode]);
+
+  // Case 005: Snap to first Live GPS fix immediately and dynamically recompute shortest path as GPS updates
+  useEffect(() => {
+    if (demoMode || !liveFix) return;
+    const livePx = worldToPixel(liveFix.world);
+    if (!hasSnappedLiveFixRef.current) {
+      hasSnappedLiveFixRef.current = true;
+      playerPosRef.current = { x: livePx.x, y: livePx.y };
+      petPosRef.current = { x: livePx.x - 20, y: livePx.y + 4 };
+      breadcrumbsRef.current = [{ x: livePx.x - 10, y: livePx.y }];
+      cameraRef.current.x = livePx.x;
+      cameraRef.current.y = livePx.y;
+    }
+
+    const activeLocal = local2DWalkRef.current;
+    if (activeLocal && activeLocal.phase !== 'arrived') {
+      const nextRoute = findPixelMapRoute(livePx, activeLocal.building.id);
+      activePixelWaypointsRef.current = nextRoute.ok ? nextRoute.waypoints : [];
+      activeRouteTotalPxRef.current = nextRoute.totalPixelDist;
+      waypointIdxRef.current = 0;
+      const distToDest = Math.hypot(
+        livePx.x - activeLocal.building.entranceX,
+        livePx.y - activeLocal.building.entranceY
+      );
+      if (activeLocal.phase === 'walk' && distToDest <= 26) {
+        playerAnimRef.current = 'celebrate';
+        petAnimRef.current = 'celebrate';
+        triggerPetEmote('heart');
+        setLocal2DWalk({ ...activeLocal, phase: 'arrived', route: nextRoute });
+      } else {
+        setLocal2DWalk({ ...activeLocal, route: nextRoute });
+      }
+      return;
+    }
+
+    if (selectedPlaceId) {
+      const targetB = getPixelBuilding(selectedPlaceId);
+      if (targetB) {
+        const nextRoute = findPixelMapRoute(livePx, targetB.id);
+        activePixelWaypointsRef.current = nextRoute.ok ? nextRoute.waypoints : [];
+        activeRouteTotalPxRef.current = nextRoute.totalPixelDist;
+        waypointIdxRef.current = 0;
+      }
+    }
+  }, [demoMode, liveFix, selectedPlaceId, triggerPetEmote]);
 
   // Recompute exact yellow-road 2D route whenever global selectedPlaceId or walk mode updates
   useEffect(() => {
@@ -242,7 +304,8 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
     const targetB = getPixelBuilding(selectedPlaceId);
     if (!targetB) return;
 
-    const route = findPixelMapRoute(playerPosRef.current, targetB.id);
+    const originPx = !demoMode && liveFix ? worldToPixel(liveFix.world) : playerPosRef.current;
+    const route = findPixelMapRoute(originPx, targetB.id);
     activePixelWaypointsRef.current = route.ok ? route.waypoints : [];
     activeRouteTotalPxRef.current = route.totalPixelDist;
     waypointIdxRef.current = 0;
@@ -259,12 +322,13 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
       cameraRef.current.targetX = targetB.x + targetB.w * 0.5;
       cameraRef.current.targetY = targetB.y + targetB.h * 0.5;
     }
-  }, [selectedPlaceId, uiMode, triggerPetEmote]);
+  }, [selectedPlaceId, uiMode, demoMode, liveFix, triggerPetEmote]);
 
-  // Start local 2D walk for map-only buildings (Cricket, Football, Parking, Cyber, etc.)
+  // Start local 2D walk for map-only buildings (AI/ML & IT, ECE, Canteen, Cricket, Football, Parking, etc.)
   const startLocal2DWalk = useCallback(() => {
     if (!local2DWalk) return;
-    const route = findPixelMapRoute(playerPosRef.current, local2DWalk.building.id);
+    const originPx = !demoMode && liveFix ? worldToPixel(liveFix.world) : playerPosRef.current;
+    const route = findPixelMapRoute(originPx, local2DWalk.building.id);
     activePixelWaypointsRef.current = route.ok ? route.waypoints : [];
     activeRouteTotalPxRef.current = route.totalPixelDist;
     waypointIdxRef.current = 0;
@@ -279,7 +343,7 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
       building: local2DWalk.building,
       route,
     });
-  }, [local2DWalk, triggerPetEmote]);
+  }, [local2DWalk, demoMode, liveFix, triggerPetEmote]);
 
   const stopLocal2DWalk = useCallback(() => {
     setLocal2DWalk(null);
@@ -289,6 +353,45 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
     playerAnimRef.current = 'idle';
     petAnimRef.current = 'sit';
   }, []);
+
+  // Case 005: Let users set ANY 2D map building (AIML/IT, ECE, Canteen, Cricket, etc.) as their current location
+  const teleportTo2DBuilding = useCallback(
+    (building: PixelBuildingDef) => {
+      playerPosRef.current = { x: building.entranceX, y: building.entranceY };
+      petPosRef.current = { x: building.entranceX - 20, y: building.entranceY + 4 };
+      breadcrumbsRef.current = [{ x: building.entranceX - 10, y: building.entranceY }];
+      cameraRef.current.targetX = null;
+      cameraRef.current.targetY = null;
+      cameraRef.current.x = building.entranceX;
+      cameraRef.current.y = building.entranceY;
+      setCurrentAreaName(building.name.toUpperCase());
+      setLocal2DWalk(null);
+      activePixelWaypointsRef.current = [];
+
+      const PIXEL_TO_GLOBAL_ID: Record<string, string> = {
+        AIML: 'COE',
+        ECE: 'E1',
+        CANTEEN: 'C1',
+        BASKETBALL: 'C1',
+        NB: 'LIB',
+        FIRST_GRADE: 'SIC',
+        ARCH_STUDIO: 'S1',
+        PARKING: 'T1',
+        BOYS_HOSTEL: 'CSE',
+        G_HOSTEL: 'E1',
+        CRICKET: 'S1',
+        FOOTBALL: 'S1',
+      };
+      const mappedGlobal = PLACES_BY_ID[building.id]
+        ? building.id
+        : PIXEL_TO_GLOBAL_ID[building.id];
+      if (mappedGlobal) {
+        lastSyncedBlockRef.current = mappedGlobal;
+        setCurrentBlock(mappedGlobal, 'manual');
+      }
+    },
+    [setCurrentBlock]
+  );
 
   // Texture Cache Helpers
   const getCachedPlayerTexture = useCallback(
@@ -1252,22 +1355,31 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
                   <X className="h-5 w-5" />
                 </button>
               </div>
-              <div className="mt-4 flex gap-2.5">
+              <div className="mt-4 flex gap-2">
+                {demoMode ? (
+                  <button
+                    type="button"
+                    onClick={() => teleportTo2DBuilding(local2DWalk.building)}
+                    className="min-h-[44px] flex-1 rounded-2xl bg-[#F7F4EC] px-3 font-sans text-xs font-bold text-[#1D2440] hover:bg-[#E4E1FD]"
+                  >
+                    I&apos;m Here
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={stopLocal2DWalk}
+                    className="min-h-[44px] flex-1 rounded-2xl bg-[#F7F4EC] font-sans text-sm font-bold text-[#1D2440] hover:bg-[#E4E1FD]"
+                  >
+                    Back
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={stopLocal2DWalk}
-                  className="min-h-[44px] flex-1 rounded-2xl bg-[#F7F4EC] font-sans text-sm font-bold text-[#1D2440] hover:bg-[#E4E1FD]"
-                >
-                  Back
-                </button>
-                <button
-                  type="button"
-                  disabled={!demoMode}
                   onClick={startLocal2DWalk}
-                  className="min-h-[44px] flex-[1.6] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#5A4FE8] font-sans text-sm font-bold text-white hover:bg-[#483DD4] active:scale-[0.98]"
+                  className="min-h-[44px] flex-[1.7] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#5A4FE8] font-sans text-sm font-bold text-white hover:bg-[#483DD4] active:scale-[0.98]"
                 >
                   <Navigation className="h-4 w-4" />
-                  <span>{demoMode ? "Let's Go" : 'Demo-only destination'}</span>
+                  <span>Let&apos;s Go</span>
                 </button>
               </div>
             </div>

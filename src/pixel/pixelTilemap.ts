@@ -144,7 +144,7 @@ const RAW_PIXEL_BUILDINGS: RawBuildingDef[] = [
     w: 108,
     h: 62,
     entranceX: 948,
-    entranceY: 104,
+    entranceY: 98,
     roadNodeId: 'N_GATE',
     color: '#FFC9B0',
   },
@@ -255,10 +255,10 @@ const RAW_PIXEL_BUILDINGS: RawBuildingDef[] = [
   },
   {
     id: 'AIML',
-    name: 'AI/ML Block',
-    shortLabel: 'AI/ML',
+    name: 'AI/ML & IT Block',
+    shortLabel: 'AI/ML · IT',
     category: 'engineering',
-    tagline: 'Artificial Intelligence & Machine Learning studios',
+    tagline: 'AI/ML, Information Technology & Software Engineering studios',
     x: 444,
     y: 252,
     w: 154,
@@ -466,11 +466,11 @@ export const PIXEL_BUILDINGS_BY_ID: Record<string, PixelBuildingDef> = Object.fr
 
 /**
  * Maps any global CAMPUS_PLACES ID or legacy pixel ID onto the 21 buildings of campus-world-map.webp.
+ * Preserves geographic quadrant consistency between GPS coordinates and the 2D campus map.
  */
 const BUILDING_ALIAS_MAP: Record<string, string> = {
   GATE: 'GATE',
   ADM: 'ADM',
-  TEMP: 'ADM',
   CANTEEN: 'CANTEEN',
   C1: 'CANTEEN',
   C2: 'CANTEEN',
@@ -479,38 +479,41 @@ const BUILDING_ALIAS_MAP: Record<string, string> = {
   G_HOSTEL: 'G_HOSTEL',
   ECE: 'ECE',
   E1: 'ECE',
-  COE: 'ECE',
   CSE: 'CSE',
+  IT: 'AIML',
+  IT_BLOCK: 'AIML',
+  ISE: 'AIML',
+  COE: 'AIML',
+  CYBER: 'AIML',
   BOYS_HOSTEL: 'BOYS_HOSTEL',
   HOSTEL: 'BOYS_HOSTEL',
   AIML: 'AIML',
-  CYBER: 'AIML',
-  IT: 'AIML',
-  SIC: 'AIML',
   ARC: 'ARC',
   FIRST_GRADE: 'FIRST_GRADE',
   EVENING_CLG: 'FIRST_GRADE',
   CIVIL: 'FIRST_GRADE',
+  SIC: 'FIRST_GRADE',
   NB: 'NB',
   LIB: 'NB',
-  X1: 'NB',
-  PIV: 'NB',
   GAL: 'GAL',
   AT: 'GAL',
+  PIV: 'GAL',
   ARCH_STUDIO: 'ARCH_STUDIO',
   SCHOOL: 'ARCH_STUDIO',
   S1: 'ARCH_STUDIO',
   AUDI: 'AUDI',
+  J3: 'AUDI',
   ME: 'ME',
+  X1: 'ME',
   MBA: 'MBA',
   PU: 'PU',
   J1: 'PU',
   J2: 'PU',
-  J3: 'AUDI',
   CRICKET: 'CRICKET',
   GROUND: 'CRICKET',
   FOOTBALL: 'FOOTBALL',
   PARKING: 'PARKING',
+  TEMP: 'PARKING',
   T1: 'PARKING',
 };
 
@@ -527,7 +530,8 @@ export function getPixelBuilding(placeId: string | null | undefined): PixelBuild
 
 // =========================================================================
 // Exact Yellow-Road Graph on campus-world-map.webp (1448 x 1086 logical)
-// Every node & edge sits strictly on the walkable sandy avenues (0 clipping).
+// Includes the North Main Gate Avenue (GATE <-> ADM <-> ECE/CSE/AIML/IT)
+// and west academic cross-lanes so A* always computes the true shortest path.
 // =========================================================================
 
 export interface PixelRoadNode {
@@ -537,7 +541,11 @@ export interface PixelRoadNode {
 }
 
 export const PIXEL_ROAD_NODES: Record<string, PixelRoadNode> = {
-  N_GATE:       { id: 'N_GATE',       x: 948,  y: 104 },
+  // Case 004: North Main Gate Avenue directly links Main Gate to ECE/CSE/AIML/IT without detouring around Gallery
+  N_GATE:       { id: 'N_GATE',       x: 948,  y: 98  },
+  N_ADM_NORTH:  { id: 'N_ADM_NORTH',  x: 810,  y: 96  },
+  N_NW_CORNER:  { id: 'N_NW_CORNER',  x: 666,  y: 96  },
+
   N_CANTEEN_NW: { id: 'N_CANTEEN_NW', x: 956,  y: 104 },
   N_CANTEEN_W:  { id: 'N_CANTEEN_W',  x: 956,  y: 128 },
   N_ADM_EAST:   { id: 'N_ADM_EAST',   x: 956,  y: 152 },
@@ -566,7 +574,11 @@ export const PIXEL_ROAD_NODES: Record<string, PixelRoadNode> = {
   N_GH_SOUTH:   { id: 'N_GH_SOUTH',   x: 432,  y: 236 },
   N_BH_EAST:    { id: 'N_BH_EAST',    x: 424,  y: 236 },
   N_BH_MID_E:   { id: 'N_BH_MID_E',   x: 424,  y: 312 },
+  N_LANE1_W:    { id: 'N_LANE1_W',    x: 424,  y: 323 },
+  N_LANE1_E:    { id: 'N_LANE1_E',    x: 612,  y: 323 },
   N_ARC_WEST:   { id: 'N_ARC_WEST',   x: 424,  y: 368 },
+  N_LANE2_W:    { id: 'N_LANE2_W',    x: 424,  y: 406 },
+  N_LANE2_E:    { id: 'N_LANE2_E',    x: 612,  y: 406 },
   N_BH_SE:      { id: 'N_BH_SE',      x: 424,  y: 492 },
   N_FG_SOUTH:   { id: 'N_FG_SOUTH',   x: 520,  y: 492 },
   N_NB_WEST:    { id: 'N_NB_WEST',    x: 612,  y: 370 },
@@ -584,6 +596,11 @@ export const PIXEL_ROAD_NODES: Record<string, PixelRoadNode> = {
 };
 
 export const PIXEL_ROAD_EDGES: Array<[string, string]> = [
+  // Case 004: Direct North Main Gate Avenue (shortest path between West Tech Wing & Main Gate)
+  ['N_GATE', 'N_ADM_NORTH'],
+  ['N_ADM_NORTH', 'N_NW_CORNER'],
+  ['N_NW_CORNER', 'N_ECE_EAST'],
+
   // Main Gate -> Canteen / Basketball / East Spine
   ['N_GATE', 'N_CANTEEN_NW'],
   ['N_CANTEEN_NW', 'N_CANTEEN_W'],
@@ -620,7 +637,7 @@ export const PIXEL_ROAD_EDGES: Array<[string, string]> = [
   ['N_AUDI_SOUTH', 'N_PARK_NORTH'],
   ['N_PARK_NORTH', 'N_EAST_BOT'],
 
-  // West & North-West Academic Grid (ECE / CSE / AI-ML / Architecture / First Grade / NB / Hostels)
+  // West & North-West Academic Grid + Direct Cross Lanes between AIML / Architecture / First Grade
   ['N_ECE_EAST', 'N_CSE_EAST'],
   ['N_CSE_EAST', 'N_NB_NORTH'],
   ['N_NB_NORTH', 'N_AIML_NORTH'],
@@ -628,14 +645,20 @@ export const PIXEL_ROAD_EDGES: Array<[string, string]> = [
   ['N_CSE_SOUTH', 'N_GH_SOUTH'],
   ['N_GH_SOUTH', 'N_BH_EAST'],
   ['N_BH_EAST', 'N_BH_MID_E'],
-  ['N_BH_MID_E', 'N_ARC_WEST'],
-  ['N_ARC_WEST', 'N_BH_SE'],
+  ['N_BH_MID_E', 'N_LANE1_W'],
+  ['N_LANE1_W', 'N_ARC_WEST'],
+  ['N_ARC_WEST', 'N_LANE2_W'],
+  ['N_LANE2_W', 'N_BH_SE'],
+  ['N_LANE1_W', 'N_LANE1_E'],
+  ['N_LANE2_W', 'N_LANE2_E'],
+  ['N_NB_NORTH', 'N_LANE1_E'],
+  ['N_LANE1_E', 'N_NB_WEST'],
+  ['N_NB_WEST', 'N_LANE2_E'],
+  ['N_LANE2_E', 'N_NB_SW'],
   ['N_AS_NW', 'N_BH_SE'],
   ['N_AS_NW', 'N_AS_SW'],
   ['N_BH_SE', 'N_FG_SOUTH'],
   ['N_FG_SOUTH', 'N_NB_SW'],
-  ['N_NB_NORTH', 'N_NB_WEST'],
-  ['N_NB_WEST', 'N_NB_SW'],
   ['N_NB_SW', 'N_AS_NE'],
   ['N_AS_NE', 'N_AUDI_NW'],
   ['N_AUDI_NW', 'N_AS_SE'],
@@ -675,8 +698,45 @@ export interface PixelRouteResult {
   estimatedMinutes: number;
 }
 
+function projectPointToSegment(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number
+): { x: number; y: number; dist: number; t: number } {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const lenSq = abx * abx + aby * aby;
+  const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq)) : 0;
+  const x = ax + abx * t;
+  const y = ay + aby * t;
+  return { x, y, dist: Math.hypot(px - x, py - y), t };
+}
+
+function segmentCrossesSolidBuilding(ax: number, ay: number, bx: number, by: number): boolean {
+  const dist = Math.hypot(bx - ax, by - ay);
+  const steps = Math.max(2, Math.ceil(dist / 8));
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const sx = ax + (bx - ax) * t;
+    const sy = ay + (by - ay) * t;
+    for (const b of PIXEL_BUILDINGS) {
+      if (b.id === 'GATE') continue;
+      const topInset = b.id === 'ADM' ? 24 : 4;
+      if (sx > b.x + 4 && sx < b.x + b.w - 4 && sy > b.y + topInset && sy < b.y + b.h - 4) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /**
- * Pure-TS A* route finder along the exact yellow sandy roads of campus-world-map.jpg.
+ * Pure-TS Multi-Source A* shortest-path finder with road-edge projection along campus-world-map.webp.
+ * Projects startPx onto the nearest unobstructed road edge and seeds A* with both endpoints so the
+ * returned route is mathematically optimal (matches Dijkstra) with zero backtracking or wall-clipping.
  */
 export function findPixelMapRoute(
   startPx: { x: number; y: number },
@@ -687,27 +747,85 @@ export function findPixelMapRoute(
     return { ok: false, waypoints: [], totalPixelDist: 0, distanceM: 0, estimatedMinutes: 0 };
   }
 
-  const startNode = findNearestRoadNode(startPx.x, startPx.y);
-  const goalNode = PIXEL_ROAD_NODES[destBuilding.roadNodeId] ?? findNearestRoadNode(destBuilding.entranceX, destBuilding.entranceY);
+  const goalNode =
+    PIXEL_ROAD_NODES[destBuilding.roadNodeId] ??
+    findNearestRoadNode(destBuilding.entranceX, destBuilding.entranceY);
 
-  if (startNode.id === goalNode.id) {
-    const d = Math.hypot(destBuilding.entranceX - startPx.x, destBuilding.entranceY - startPx.y);
-    const meters = Math.round(d * 0.25);
+  // If already right at the destination entrance, return direct final step
+  const directDist = Math.hypot(
+    destBuilding.entranceX - startPx.x,
+    destBuilding.entranceY - startPx.y
+  );
+  if (
+    directDist <= 28 &&
+    !segmentCrossesSolidBuilding(startPx.x, startPx.y, destBuilding.entranceX, destBuilding.entranceY)
+  ) {
+    const meters = Math.round(directDist * 0.25);
     return {
       ok: true,
       waypoints: [{ x: destBuilding.entranceX, y: destBuilding.entranceY }],
-      totalPixelDist: d,
+      totalPixelDist: directDist,
       distanceM: meters,
       estimatedMinutes: Math.max(1, Math.ceil(meters / 80)),
     };
   }
 
-  const open = new Set<string>([startNode.id]);
+  // Project startPx onto the nearest unobstructed yellow-road edge
+  let bestEdge: { a: string; b: string; projX: number; projY: number; dist: number } | null = null;
+  let fallbackEdge: { a: string; b: string; projX: number; projY: number; dist: number } | null = null;
+
+  for (const [a, b] of PIXEL_ROAD_EDGES) {
+    const na = PIXEL_ROAD_NODES[a];
+    const nb = PIXEL_ROAD_NODES[b];
+    if (!na || !nb) continue;
+    const proj = projectPointToSegment(startPx.x, startPx.y, na.x, na.y, nb.x, nb.y);
+    if (!fallbackEdge || proj.dist < fallbackEdge.dist) {
+      fallbackEdge = { a, b, projX: proj.x, projY: proj.y, dist: proj.dist };
+    }
+    if (
+      (!bestEdge || proj.dist < bestEdge.dist) &&
+      !segmentCrossesSolidBuilding(startPx.x, startPx.y, proj.x, proj.y)
+    ) {
+      bestEdge = { a, b, projX: proj.x, projY: proj.y, dist: proj.dist };
+    }
+  }
+
+  const snap = bestEdge ?? fallbackEdge;
+  const entryCandidates: Array<{ id: string; initG: number }> = [];
+  if (snap) {
+    const na = PIXEL_ROAD_NODES[snap.a];
+    const nb = PIXEL_ROAD_NODES[snap.b];
+    entryCandidates.push({
+      id: snap.a,
+      initG: snap.dist + Math.hypot(na.x - snap.projX, na.y - snap.projY),
+    });
+    entryCandidates.push({
+      id: snap.b,
+      initG: snap.dist + Math.hypot(nb.x - snap.projX, nb.y - snap.projY),
+    });
+  } else {
+    const nearest = findNearestRoadNode(startPx.x, startPx.y);
+    entryCandidates.push({
+      id: nearest.id,
+      initG: Math.hypot(nearest.x - startPx.x, nearest.y - startPx.y),
+    });
+  }
+
+  // Multi-source A* seeded with both endpoints of the projected road edge
+  const open = new Set<string>();
   const cameFrom = new Map<string, string>();
-  const gScore = new Map<string, number>([[startNode.id, 0]]);
-  const fScore = new Map<string, number>([
-    [startNode.id, Math.hypot(goalNode.x - startNode.x, goalNode.y - startNode.y)],
-  ]);
+  const gScore = new Map<string, number>();
+  const fScore = new Map<string, number>();
+
+  for (const entry of entryCandidates) {
+    const node = PIXEL_ROAD_NODES[entry.id];
+    const prevG = gScore.get(entry.id) ?? Infinity;
+    if (entry.initG < prevG) {
+      gScore.set(entry.id, entry.initG);
+      fScore.set(entry.id, entry.initG + Math.hypot(goalNode.x - node.x, goalNode.y - node.y));
+      open.add(entry.id);
+    }
+  }
 
   while (open.size > 0) {
     let current = '';
@@ -728,13 +846,20 @@ export function findPixelMapRoute(
         pathIds.unshift(cur);
       }
 
-      const waypoints = pathIds.map((id) => ({
-        x: PIXEL_ROAD_NODES[id].x,
-        y: PIXEL_ROAD_NODES[id].y,
-      }));
+      const waypoints: Array<{ x: number; y: number }> = [];
+      if (snap && Math.hypot(snap.projX - startPx.x, snap.projY - startPx.y) > 3) {
+        waypoints.push({ x: snap.projX, y: snap.projY });
+      }
+      for (const id of pathIds) {
+        const pt = PIXEL_ROAD_NODES[id];
+        const prev = waypoints[waypoints.length - 1] ?? startPx;
+        if (Math.hypot(pt.x - prev.x, pt.y - prev.y) > 2) {
+          waypoints.push({ x: pt.x, y: pt.y });
+        }
+      }
       // Ensure final waypoint lands cleanly at the building's exact entrance
       const last = waypoints[waypoints.length - 1];
-      if (Math.hypot(last.x - destBuilding.entranceX, last.y - destBuilding.entranceY) > 2) {
+      if (!last || Math.hypot(last.x - destBuilding.entranceX, last.y - destBuilding.entranceY) > 2) {
         waypoints.push({ x: destBuilding.entranceX, y: destBuilding.entranceY });
       }
 
@@ -746,7 +871,7 @@ export function findPixelMapRoute(
       }
 
       // Campus scale: ~1000 px ≈ 250 m -> 0.25 m/px
-      const distanceM = Math.max(10, Math.round(totalPx * 0.25));
+      const distanceM = totalPx < 4 ? 0 : Math.max(5, Math.round(totalPx * 0.25));
       const estimatedMinutes = Math.max(1, Math.ceil(distanceM / 80));
 
       return {
@@ -780,10 +905,10 @@ export function findPixelMapRoute(
 // =========================================================================
 
 export const SOLID_COLLISION_BOXES: CollisionBox[] = [
-  // Building footprints (inset slightly so player can walk right up to walls cleanly)
+  // Building footprints (inset slightly; Admin top starts below the North Main Gate Avenue at y=104)
   ...PIXEL_BUILDINGS.filter((b) => b.id !== 'GATE').map((b) => ({
     minX: b.x + 4,
-    minY: b.y + 4,
+    minY: b.id === 'ADM' ? b.y + 24 : b.y + 4,
     maxX: b.x + b.w - 4,
     maxY: b.y + b.h - 4,
   })),
