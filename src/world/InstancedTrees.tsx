@@ -63,18 +63,13 @@ export const InstancedTrees: React.FC = () => {
     };
 
     const treePts: Array<{ x: number; z: number; scale: number; tint: string }> = [];
-    // Lush palette: cherry blossom lavenders + emerald greens + sunny golden honey
+    // Intentional foliage palette: two natural greens + one soft cherry-blossom accent
     const palette = [
-      '#D582D2',
-      '#E8A0E8',
-      '#BE6CBD',
-      '#FFAEC9',
-      '#C084FC',
-      '#34D399',
-      '#4ADE80',
-      '#10B981',
-      '#FBBF24',
-      '#F59E0B',
+      '#2D6A4F', // Deep Pine / Forest Green
+      '#40916C', // Mid Foliage Green
+      '#52B788', // Fresh Vibrant Leaf Green
+      '#74C69D', // Sunlit Spring Green
+      '#F4ACB7', // Soft Sakura Blossom Accent
     ];
 
     let seed = 108;
@@ -92,7 +87,7 @@ export const InstancedTrees: React.FC = () => {
       treePts.push({
         x,
         z,
-        scale: 0.88 + rand() * 0.48,
+        scale: 0.68 + rand() * 0.32,
         tint: palette[treePts.length % palette.length],
       });
     }
@@ -181,23 +176,23 @@ export const InstancedTrees: React.FC = () => {
       </instancedMesh>
 
       {/* Tree Trunks in Dark Cedar */}
-      <instancedMesh ref={trunkRef} args={[undefined, undefined, trees.length]} castShadow receiveShadow frustumCulled={false}>
-        <cylinderGeometry args={[0.32, 0.55, 2.7, 12]} />
-        <meshStandardMaterial color="#3E222A" roughness={0.78} />
+      <instancedMesh ref={trunkRef} args={[undefined, undefined, trees.length]} frustumCulled={false}>
+        <cylinderGeometry args={[0.26, 0.44, 2.2, 8]} />
+        <meshStandardMaterial color="#3E222A" roughness={0.85} />
       </instancedMesh>
 
-      {/* 3-Cluster Puffy Clay Foliage Crowns */}
-      <instancedMesh ref={crownMainRef} args={[undefined, undefined, trees.length]} castShadow receiveShadow frustumCulled={false}>
-        <sphereGeometry args={[1.65, 20, 20]} />
-        <meshPhysicalMaterial color="#FFFFFF" roughness={0.52} clearcoat={0.3} clearcoatRoughness={0.4} />
+      {/* 3-Cluster Puffy Clay Foliage Crowns (Optimized Standard Material) */}
+      <instancedMesh ref={crownMainRef} args={[undefined, undefined, trees.length]} frustumCulled={false}>
+        <sphereGeometry args={[1.35, 14, 14]} />
+        <meshStandardMaterial color="#FFFFFF" roughness={0.75} />
       </instancedMesh>
-      <instancedMesh ref={crownLeftRef} args={[undefined, undefined, trees.length]} castShadow receiveShadow frustumCulled={false}>
-        <sphereGeometry args={[1.55, 18, 18]} />
-        <meshPhysicalMaterial color="#FFFFFF" roughness={0.52} clearcoat={0.3} clearcoatRoughness={0.4} />
+      <instancedMesh ref={crownLeftRef} args={[undefined, undefined, trees.length]} frustumCulled={false}>
+        <sphereGeometry args={[1.22, 12, 12]} />
+        <meshStandardMaterial color="#FFFFFF" roughness={0.75} />
       </instancedMesh>
-      <instancedMesh ref={crownRightRef} args={[undefined, undefined, trees.length]} castShadow receiveShadow frustumCulled={false}>
-        <sphereGeometry args={[1.55, 18, 18]} />
-        <meshPhysicalMaterial color="#FFFFFF" roughness={0.52} clearcoat={0.3} clearcoatRoughness={0.4} />
+      <instancedMesh ref={crownRightRef} args={[undefined, undefined, trees.length]} frustumCulled={false}>
+        <sphereGeometry args={[1.22, 12, 12]} />
+        <meshStandardMaterial color="#FFFFFF" roughness={0.75} />
       </instancedMesh>
 
       {/* Stylized Campus Street Lamps along Walkways (Dark Plum Post + Warm Glowing Amber Lantern) */}

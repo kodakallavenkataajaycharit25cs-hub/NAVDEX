@@ -32,16 +32,16 @@ export const HomeExploreHUD: React.FC = () => {
       animate={{ y: 0, opacity: 1 }}
       exit={{ y: 36, opacity: 0 }}
       transition={{ type: 'spring', damping: 24, stiffness: 320 }}
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-20 mx-auto flex w-full max-w-[430px] flex-col justify-end px-4 pb-4 pt-2"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-20 mx-auto flex w-full max-w-[430px] flex-col justify-end px-3 sm:px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] pt-2"
     >
       {/* Unified Companion Greeting + Location Picker + 1-Tap Avatar/Pet Studio Card */}
       <motion.div
         whileHover={{ y: -2 }}
         transition={{ type: 'spring', damping: 20, stiffness: 300 }}
-        className="pointer-events-auto mb-2.5 rounded-[22px] bg-[#FFFDF9] px-3.5 py-2.5 shadow-pill border border-[#1D2440]/10"
+        className="pointer-events-auto mb-2.5 rounded-[22px] bg-[#FFFDF9] px-3 sm:px-3.5 py-2.5 shadow-pill border border-[#1D2440]/10"
       >
         <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="truncate font-display text-sm font-bold text-[#1D2440]">
               Hi {profile.displayName}! {profile.petName} is right beside you.
             </div>
@@ -49,18 +49,18 @@ export const HomeExploreHUD: React.FC = () => {
               type="button"
               onClick={() => setActiveSheet('location-picker')}
               aria-label={`Current location: Near ${currentPlace.name}. Tap to change starting block`}
-              className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#F4F1EA] px-2.5 py-0.5 text-xs font-semibold text-[#525B7A] hover:bg-[#EDE9FE] hover:text-[#5A4FE8] transition-colors"
+              className="mt-1 inline-flex min-h-[28px] max-w-full items-center gap-1 rounded-full bg-[#F4F1EA] px-2.5 py-0.5 text-xs font-semibold text-[#525B7A] hover:bg-[#EDE9FE] hover:text-[#5A4FE8] transition-colors"
             >
               {demoMode && (
                 <span
-                  className="h-2 w-2 rounded-full bg-[#F59E0B]"
+                  className="h-2 w-2 shrink-0 rounded-full bg-[#F59E0B]"
                   title="Demo Mode Active"
                 />
               )}
-              <MapPin className="h-3 w-3 text-[#5A4FE8]" />
-              <span>Near {currentPlace.shortLabel}</span>
-              <span className="font-bold text-[#5A4FE8]">· Change</span>
-              <ChevronDown className="h-3 w-3 text-[#5A4FE8]" />
+              <MapPin className="h-3 w-3 shrink-0 text-[#5A4FE8]" />
+              <span className="truncate">Near {currentPlace.shortLabel}</span>
+              <span className="shrink-0 font-bold text-[#5A4FE8]">· Change</span>
+              <ChevronDown className="h-3 w-3 shrink-0 text-[#5A4FE8]" />
             </button>
           </div>
 
@@ -70,11 +70,12 @@ export const HomeExploreHUD: React.FC = () => {
             whileHover={{ scale: 1.03 }}
             type="button"
             onClick={() => openCharacterStudio()}
-            aria-label="Customize 3D character and pet companion"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-2xl bg-[#EDE9FE] px-3 py-2 font-display text-xs font-bold text-[#5A4FE8] hover:bg-[#5A4FE8] hover:text-white transition-colors"
+            aria-label="Customize character and pet companion"
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#EDE9FE] px-2.5 sm:px-3 py-2 font-display text-xs font-bold text-[#5A4FE8] hover:bg-[#5A4FE8] hover:text-white transition-colors"
           >
-            <PawPrint className="h-3.5 w-3.5" />
-            <span>Style Avatar &amp; Pet</span>
+            <PawPrint className="h-3.5 w-3.5 shrink-0" />
+            <span className="sm:hidden">Avatar</span>
+            <span className="hidden sm:inline">Style Avatar &amp; Pet</span>
           </motion.button>
         </div>
 

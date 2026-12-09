@@ -15,6 +15,14 @@ export type HairStyle =
 export type HatStyle = 'none' | 'cap' | 'beanie' | 'sprout';
 export type TopStyle = 'jacket' | 'hoodie' | 'tshirt' | 'shirt';
 export type PetSpecies = 'dog' | 'cat' | 'bunny';
+export type PixelAvatarPresetId =
+  | 'boy_short'
+  | 'boy_messy'
+  | 'boy_curtain'
+  | 'girl_long'
+  | 'girl_bob'
+  | 'girl_ponytail';
+export type PixelOutfitToneId = 'blue' | 'green' | 'red';
 
 export interface UserCharacterProfile {
   displayName: string;
@@ -30,6 +38,8 @@ export interface UserCharacterProfile {
   petSpecies: PetSpecies;
   petName: string;
   onboardingComplete: boolean;
+  pixelAvatarPreset?: PixelAvatarPresetId;
+  pixelOutfitTone?: PixelOutfitToneId;
 }
 
 export interface PersistedNavdexState {
@@ -46,15 +56,17 @@ export const DEFAULT_PROFILE: UserCharacterProfile = {
   email: '',
   avatarGender: 'men',
   bodyStyle: 'chibi-a',
-  skinTone: '#B07346',
+  skinTone: '#F4C29F',
   hairStyle: 'crop',
   hairColor: '#241C16',
   topStyle: 'jacket',
-  outfitColor: '#FFFFFF',
-  hatStyle: 'none',
+  outfitColor: '#2563EB',
+  hatStyle: 'cap',
   petSpecies: 'dog',
   petName: 'Mochi',
   onboardingComplete: false,
+  pixelAvatarPreset: 'boy_short',
+  pixelOutfitTone: 'blue',
 };
 
 export const DEFAULT_PERSISTED_STATE: PersistedNavdexState = {
@@ -138,6 +150,21 @@ export function safeLoadStorage(
             : DEFAULT_PROFILE.petSpecies,
         petName: sanitizeName(typeof p.petName === 'string' ? p.petName : DEFAULT_PROFILE.petName, 'Mochi'),
         onboardingComplete: typeof p.onboardingComplete === 'boolean' ? p.onboardingComplete : false,
+        pixelAvatarPreset:
+          p.pixelAvatarPreset === 'boy_short' ||
+          p.pixelAvatarPreset === 'boy_messy' ||
+          p.pixelAvatarPreset === 'boy_curtain' ||
+          p.pixelAvatarPreset === 'girl_long' ||
+          p.pixelAvatarPreset === 'girl_bob' ||
+          p.pixelAvatarPreset === 'girl_ponytail'
+            ? p.pixelAvatarPreset
+            : DEFAULT_PROFILE.pixelAvatarPreset,
+        pixelOutfitTone:
+          p.pixelOutfitTone === 'blue' ||
+          p.pixelOutfitTone === 'green' ||
+          p.pixelOutfitTone === 'red'
+            ? p.pixelOutfitTone
+            : DEFAULT_PROFILE.pixelOutfitTone,
       },
     };
   } catch {

@@ -1,3 +1,4 @@
+import { Box, Compass, Map as MapIcon } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   evaluateCampusLocation,
@@ -24,16 +25,18 @@ export const App: React.FC = () => {
 
   const smoothedGpsRef = useRef<WorldXZ | null>(null);
 
-  // View Mode: 'pixel' (default for pixel-character-system branch) vs '3d'
+  // View Mode: 'pixel' (final 2D world & character designs) vs '3d' (3D clay diorama)
   const [worldView, setWorldView] = useState<'pixel' | '3d'>('pixel');
   const [pixelStudioOpen, setPixelStudioOpen] = useState(false);
 
-  // Open pixel studio when store requests onboarding avatar / studio
+  // Case 001: Open 2D PixelCustomizationStudio for avatar/pet onboarding in 2D mode, and close it when switching to 3D
   useEffect(() => {
-    if (uiMode === 'onboarding-avatar') {
+    if (worldView === 'pixel' && (uiMode === 'onboarding-avatar' || uiMode === 'onboarding-pet')) {
       setPixelStudioOpen(true);
+    } else if (worldView === '3d') {
+      setPixelStudioOpen(false);
     }
-  }, [uiMode]);
+  }, [uiMode, worldView]);
 
   // Unified Geolocation Watcher when Live GPS Mode is toggled on (4s timeout + 320m geofence)
   useEffect(() => {
@@ -45,7 +48,6 @@ export const App: React.FC = () => {
       (pos) => {
         const coord = { lat: pos.coords.latitude, lon: pos.coords.longitude };
         if (!isWithinCampusGeofence(coord)) {
-          // Outside 320m campus boundary -> automatic fallback to Demo/Manual at Main Gate
           setDemoMode(true);
           setCurrentBlock('GATE', 'manual');
           return;
@@ -57,7 +59,6 @@ export const App: React.FC = () => {
         setCurrentBlock(snap.nearestBlockId, 'gps');
       },
       () => {
-        // Permission denied or 4000ms timeout -> fallback cleanly to Demo Mode
         setDemoMode(true);
       },
       {
@@ -71,53 +72,51 @@ export const App: React.FC = () => {
   }, [demoMode, setCurrentBlock, setDemoMode]);
 
   return (
-    <main className="relative h-[100dvh] w-screen overflow-hidden select-none bg-[#48A850]">
+    <main className="relative h-[100dvh] w-screen overflow-hidden select-none bg-[#2B7A3B]">
       {/* Visually-Hidden Screen Reader Announcer */}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
 
-      {/* Campus World Renderers: 2D Pixel World (PixiJS) vs 3D Clay Diorama (Three.js) */}
+      {/* Campus World Renderers: 2D Pixel World (Final World & Character Designs) vs 3D Clay Diorama */}
       {worldView === 'pixel' ? (
         <PixelCampusWorld onOpenStudio={() => setPixelStudioOpen(true)} />
       ) : (
         <CampusWorldCanvas />
       )}
 
-      {/* Top Floating View Mode Switcher */}
-      <header className="fixed top-3 inset-x-0 z-30 mx-auto flex w-full max-w-[430px] justify-between items-center px-4 pointer-events-none">
-        {/* Brand / Title Badge */}
-        <div className="pointer-events-auto bg-[#FFFDF9]/95 backdrop-blur-md px-3 py-1.5 rounded-full border border-[#1D2440]/10 shadow-sm flex items-center gap-1.5">
-          <span className="text-sm">🧭</span>
-          <span className="font-bold text-xs text-[#1D2440] font-fredoka tracking-wide">
+      {/* Top Floating View Mode Switcher (Soft Diorama flat surfaces, zero blur, zero emoji, safe-area aware) */}
+      <header className="pointer-events-none fixed top-[max(0.75rem,env(safe-area-inset-top,0px))] inset-x-0 z-30 mx-auto flex w-full max-w-[430px] items-center justify-between gap-2 px-3 sm:px-4">
+        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full bg-[#FFFDF9] px-2.5 sm:px-3 py-1.5 border border-[#1D2440]/10 shadow-pill">
+          <Compass className="h-4 w-4 shrink-0 text-[#5A4FE8]" />
+          <span className="whitespace-nowrap font-display text-xs font-semibold text-[#1D2440] tracking-wide">
             CAMPUS WORLD
           </span>
         </div>
 
-        {/* 2D Pixel / 3D Clay Mode Toggle Pill */}
-        <div className="pointer-events-auto flex items-center bg-[#1D2440]/80 backdrop-blur-md p-1 rounded-full border border-white/20 shadow-md">
+        <div className="pointer-events-auto flex shrink-0 items-center rounded-full bg-[#FFFDF9] p-1 border border-[#1D2440]/10 shadow-pill">
           <button
             type="button"
             onClick={() => setWorldView('pixel')}
-            className={`px-2.5 py-1 rounded-full text-xs font-bold transition-all flex items-center gap-1 ${
+            className={`flex min-h-[32px] items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold transition-colors ${
               worldView === 'pixel'
-                ? 'bg-[#5A4FE8] text-white shadow-sm'
-                : 'text-white/70 hover:text-white'
+                ? 'bg-[#5A4FE8] text-white'
+                : 'text-[#5B6384] hover:text-[#1D2440]'
             }`}
           >
-            <span>🎮</span>
-            <span>2D Pixel</span>
+            <MapIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>2D World</span>
           </button>
           <button
             type="button"
             onClick={() => setWorldView('3d')}
-            className={`px-2.5 py-1 rounded-full text-xs font-bold transition-all flex items-center gap-1 ${
+            className={`flex min-h-[32px] items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold transition-colors ${
               worldView === '3d'
-                ? 'bg-[#5A4FE8] text-white shadow-sm'
-                : 'text-white/70 hover:text-white'
+                ? 'bg-[#5A4FE8] text-white'
+                : 'text-[#5B6384] hover:text-[#1D2440]'
             }`}
           >
-            <span>🏺</span>
+            <Box className="h-3.5 w-3.5 shrink-0" />
             <span>3D Clay</span>
           </button>
         </div>
@@ -127,14 +126,15 @@ export const App: React.FC = () => {
       <HomeExploreHUD />
       <WalkAndArrivalHUD />
       <BottomSheets />
-      <AuthAndOnboardingModal />
+      {/* Case 001: Suppress 3D avatar/pet studio stages while 2D PixelCustomizationStudio owns them */}
+      <AuthAndOnboardingModal suppressStudio={worldView === 'pixel'} />
 
-      {/* Dedicated Pixel Character & Pet Customization Studio */}
+      {/* 2D Pixel Character & Pet Customization Studio */}
       <PixelCustomizationStudio
         isOpen={pixelStudioOpen}
         onClose={() => {
           setPixelStudioOpen(false);
-          if (uiMode === 'onboarding-avatar') {
+          if (uiMode === 'onboarding-avatar' || uiMode === 'onboarding-pet') {
             setUIMode('explore');
           }
         }}

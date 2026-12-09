@@ -1,4 +1,4 @@
-import { Check, User } from 'lucide-react';
+import { Briefcase, Check, Layers, Shield, Shirt, Star, User, UserRound } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import {
   AvatarGender,
@@ -14,11 +14,17 @@ const SKIN_TONES = ['#B07346', '#E59866', '#F8D5B8', '#F4C29F', '#6E4228'];
 const HAIR_COLORS = ['#241C16', '#1B8A6B', '#2B2438', '#5E3A24', '#D97736'];
 const OUTFIT_COLORS = ['#FFFFFF', '#159A74', '#C8234B', '#2563EB', '#18181B', '#F59E0B'];
 
-const TOP_STYLES: Array<{ id: TopStyle; label: string; icon: string; desc: string }> = [
-  { id: 'jacket', label: 'Zip Jacket', icon: '🧥', desc: 'Athletic two-tone track jacket' },
-  { id: 'hoodie', label: 'Hoodie', icon: '🥼', desc: 'Campus fleece cowl hoodie' },
-  { id: 'tshirt', label: 'T-Shirt', icon: '👕', desc: 'Short sleeve active tee' },
-  { id: 'shirt', label: 'Oxford Shirt', icon: '👔', desc: 'Crisp button-up collar shirt' },
+// Case 002: Enforce DESIGN.md anti-slop rule — use lucide-react icons instead of emojis
+const TOP_STYLES: Array<{
+  id: TopStyle;
+  label: string;
+  Icon: React.ComponentType<{ className?: string }>;
+  desc: string;
+}> = [
+  { id: 'jacket', label: 'Zip Jacket', Icon: Shield, desc: 'Athletic two-tone track jacket' },
+  { id: 'hoodie', label: 'Hoodie', Icon: Layers, desc: 'Campus fleece cowl hoodie' },
+  { id: 'tshirt', label: 'T-Shirt', Icon: Shirt, desc: 'Short sleeve active tee' },
+  { id: 'shirt', label: 'Oxford Shirt', Icon: Briefcase, desc: 'Crisp button-up collar shirt' },
 ];
 
 const MEN_HAIR_STYLES: Array<{ id: HairStyle; label: string }> = [
@@ -51,15 +57,15 @@ const PET_OPTIONS: Array<{ id: PetSpecies; label: string; tagline: string; badge
 const FEATURED_LOOKS = [
   {
     id: 'anime-trainer',
-    label: 'NAVDEX Trainer',
+    label: 'Campus Trainer',
     isNew: true,
     avatarGender: 'men' as AvatarGender,
-    skinTone: '#B07346',
+    skinTone: '#F4C29F',
     hairStyle: 'crop' as HairStyle,
     hairColor: '#241C16',
-    hatStyle: 'none' as HatStyle,
-    topStyle: 'tshirt' as TopStyle,
-    outfitColor: '#FFFFFF',
+    hatStyle: 'cap' as HatStyle,
+    topStyle: 'jacket' as TopStyle,
+    outfitColor: '#2563EB',
   },
   {
     id: 'woods-scout',
@@ -83,7 +89,7 @@ const FEATURED_LOOKS = [
     hairColor: '#2B2438',
     hatStyle: 'cap' as HatStyle,
     topStyle: 'hoodie' as TopStyle,
-    outfitColor: '#C8234B',
+    outfitColor: '#EF4444',
   },
   {
     id: 'sunny-beanie',
@@ -121,12 +127,12 @@ type StyleTab = 'featured' | 'body' | 'hats' | 'hair' | 'outfit' | 'pet';
 const WalkWinHeroArt: React.FC = () => {
   return (
     <div className="relative flex h-[220px] w-full max-w-[340px] items-center justify-center select-none">
-      {/* Floating "+150 STEPS" Achievement Pill Badge */}
-      <div className="absolute top-2 left-6 z-20 flex items-center gap-2 rounded-full bg-white/95 px-3.5 py-1.5 shadow-lg backdrop-blur-sm border border-white/60">
-        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#FFB703] text-[11px] shadow-sm">
-          ⭐
+      {/* Case 002: Flat #FFFDF9 badge with lucide Star icon (no backdrop-blur, no emoji) */}
+      <div className="absolute top-2 left-6 z-20 flex items-center gap-2 rounded-full bg-[#FFFDF9] px-3.5 py-1.5 shadow-pill border border-[#1D2440]/10">
+        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#FFE59A] text-[#1D2440]">
+          <Star className="h-3 w-3 fill-current" />
         </span>
-        <span className="font-display text-xs font-black tracking-wide text-[#18181B]">
+        <span className="font-display text-xs font-bold tracking-wide text-[#1D2440]">
           +150 STEPS
         </span>
       </div>
@@ -306,7 +312,23 @@ const PokemonGoCategoryIcon: React.FC<{ id: StyleTab; active: boolean }> = ({ id
   }
 };
 
-export const AuthAndOnboardingModal: React.FC = () => {
+export interface AuthAndOnboardingModalProps {
+  /** Case 001: Suppress the 3D avatar/pet studio stages when 2D PixelCustomizationStudio owns them */
+  suppressStudio?: boolean;
+}
+
+// Case 001: Prevent AuthAndOnboardingModal (3D pedestal studio) and PixelCustomizationStudio from mounting simultaneously in 2D mode
+export function shouldRenderOnboardingModal(uiMode: string, suppressStudio = false): boolean {
+  if (uiMode === 'auth') return true;
+  if (uiMode === 'onboarding-avatar' || uiMode === 'onboarding-pet') {
+    return !suppressStudio;
+  }
+  return false;
+}
+
+export const AuthAndOnboardingModal: React.FC<AuthAndOnboardingModalProps> = ({
+  suppressStudio = false,
+}) => {
   const uiMode = useCampusStore((s) => s.uiMode);
   const setUIMode = useCampusStore((s) => s.setUIMode);
   const profile = useCampusStore((s) => s.profile);
@@ -332,11 +354,8 @@ export const AuthAndOnboardingModal: React.FC = () => {
     };
   }, [authSubStep]);
 
-  if (
-    uiMode !== 'auth' &&
-    uiMode !== 'onboarding-avatar' &&
-    uiMode !== 'onboarding-pet'
-  ) {
+  // Case 001: Gate render so 2D PixelCustomizationStudio exclusively owns avatar/pet customization in 2D mode
+  if (!shouldRenderOnboardingModal(uiMode, suppressStudio)) {
     return null;
   }
 
@@ -406,12 +425,10 @@ export const AuthAndOnboardingModal: React.FC = () => {
               SCREEN 1: SPLASH SCREEN (Mascot Waving on Warm Orange Sky)
               ============================================================== */}
           {authSubStep === 'splash' && (
+            /* Case 002: Flat Soft Diorama surface (zero UI linear-gradient) */
             <div
               onClick={() => setAuthSubStep('intro')}
-              className="relative flex flex-1 cursor-pointer flex-col items-center justify-between px-8 py-8 text-white"
-              style={{
-                background: 'linear-gradient(180deg, #FF5B00 0%, #FF6F00 55%, #FF821E 100%)',
-              }}
+              className="relative flex flex-1 cursor-pointer flex-col items-center justify-between bg-[#5A4FE8] px-8 py-8 text-white"
             >
               {/* Fluffy Peach Clouds & White Sparkles in Background */}
               <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -497,13 +514,8 @@ export const AuthAndOnboardingModal: React.FC = () => {
               ============================================================== */}
           {authSubStep === 'intro' && (
             <div className="flex flex-1 flex-col justify-between bg-white">
-              {/* Top Orange Card with Athletic Character + Panda Companion */}
-              <div
-                className="relative flex flex-1 flex-col items-center justify-center overflow-hidden"
-                style={{
-                  background: 'linear-gradient(180deg, #FF5B00 0%, #FF6F00 65%, #FF7E1A 100%)',
-                }}
-              >
+              {/* Case 002: Flat Soft Diorama hero card (zero UI linear-gradient) */}
+              <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden bg-[#5A4FE8]">
                 {/* Fluffy Peach Clouds & Sparkles */}
                 <div className="pointer-events-none absolute inset-0">
                   <div className="absolute -left-8 top-10 h-28 w-44 rounded-full bg-[#FFA370]/50 blur-sm" />
@@ -718,12 +730,8 @@ export const AuthAndOnboardingModal: React.FC = () => {
               SCREEN 4: WELCOME SCREEN (Post-Login Success & Customizer Entry)
               ============================================================== */}
           {authSubStep === 'welcome' && (
-            <div
-              className="relative flex flex-1 flex-col items-center justify-between p-7 text-left text-white"
-              style={{
-                background: 'linear-gradient(180deg, #FF5B00 0%, #FF6F00 55%, #FF821E 100%)',
-              }}
-            >
+            /* Case 002: Flat Soft Diorama surface (zero UI linear-gradient) */
+            <div className="relative flex flex-1 flex-col items-center justify-between bg-[#5A4FE8] p-7 text-left text-white">
               <div className="z-10 flex w-full items-center justify-between">
                 <button
                   type="button"
@@ -906,7 +914,7 @@ export const AuthAndOnboardingModal: React.FC = () => {
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    <span>👨</span>
+                    <User className="h-3.5 w-3.5" />
                     <span>Men (Athletic)</span>
                   </button>
                   <button
@@ -927,7 +935,7 @@ export const AuthAndOnboardingModal: React.FC = () => {
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    <span>👩</span>
+                    <UserRound className="h-3.5 w-3.5" />
                     <span>Women (Slender)</span>
                   </button>
                 </div>
@@ -1096,6 +1104,7 @@ export const AuthAndOnboardingModal: React.FC = () => {
                 <div className="grid grid-cols-4 gap-1.5">
                   {TOP_STYLES.map((top) => {
                     const isSelected = (profile.topStyle || 'jacket') === top.id;
+                    const TopIcon = top.Icon;
                     return (
                       <button
                         key={top.id}
@@ -1107,7 +1116,7 @@ export const AuthAndOnboardingModal: React.FC = () => {
                             : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                         }`}
                       >
-                        <span className="text-base leading-none mb-1">{top.icon}</span>
+                        <TopIcon className="mb-1 h-4 w-4" />
                         <span className="text-[11px] font-bold leading-tight">{top.label}</span>
                       </button>
                     );

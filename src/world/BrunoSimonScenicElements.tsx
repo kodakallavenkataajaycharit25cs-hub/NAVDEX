@@ -1,6 +1,6 @@
 import { RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { isPointInsideAnyBuilding } from '../data/campusPlaces';
 import { DEFAULT_CAMPUS_GRAPH } from '../navigation/campusGraph';
@@ -69,29 +69,6 @@ export const BrunoSimonScenicElements: React.FC = () => {
   const lanternLightRef = useRef<THREE.PointLight>(null);
   const tvScreenRef = useRef<THREE.Mesh>(null);
 
-  // Generate confetti/leaf debris points scattered across the ground
-  const confettiParticles = useMemo(() => {
-    const pts: Array<{ x: number; y: number; z: number; rotX: number; rotY: number; color: string; scale: number }> = [];
-    const colors = ['#FF6B8B', '#FFBE53', '#D288D6', '#67E8F9', '#A7F3D0'];
-    let seed = 42;
-    const rand = () => {
-      seed = (seed * 1664525 + 1013904223) % 4294967296;
-      return seed / 4294967296;
-    };
-    for (let i = 0; i < 110; i++) {
-      pts.push({
-        x: -95 + (rand() - 0.5) * 55,
-        y: 0.08 + rand() * 0.04,
-        z: 15 + (rand() - 0.5) * 85,
-        rotX: -Math.PI / 2 + (rand() - 0.5) * 0.2,
-        rotY: rand() * Math.PI * 2,
-        color: colors[i % colors.length],
-        scale: 0.22 + rand() * 0.28,
-      });
-    }
-    return pts;
-  }, []);
-
   // Curve points for the red-and-white racetrack curb barrier
   const curbSegments = useMemo(() => {
     const segs: Array<{ x: number; z: number; angle: number; isRed: boolean }> = [];
@@ -112,20 +89,12 @@ export const BrunoSimonScenicElements: React.FC = () => {
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
 
-    // Animated 3D vertex wave displacement on River Surface
+    // Gentle river water surface shimmer (GPU material opacity pulse instead of heavy CPU vertex loops)
     if (waterRef.current) {
-      const geom = waterRef.current.geometry;
-      const pos = geom.attributes.position;
-      for (let i = 0; i < pos.count; i++) {
-        const u = pos.getX(i);
-        const v = pos.getY(i);
-        const w1 = Math.sin(u * 0.32 + t * 2.8 + v * 0.16) * 0.32;
-        const w2 = Math.sin(v * 0.22 - t * 3.4) * 0.22;
-        const w3 = Math.cos((u + v) * 0.38 + t * 4.2) * 0.14;
-        pos.setZ(i, w1 + w2 + w3);
+      const mat = waterRef.current.material as THREE.MeshStandardMaterial;
+      if (mat) {
+        mat.roughness = 0.2 + Math.sin(t * 1.5) * 0.05;
       }
-      pos.needsUpdate = true;
-      geom.computeVertexNormals();
     }
 
     // Soft pulsing foam along the river shore
@@ -157,15 +126,14 @@ export const BrunoSimonScenicElements: React.FC = () => {
         {/* River Bed Base with Dynamic 3D Waves (Vibrant Azure Turquoise) */}
         <mesh ref={waterRef} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <planeGeometry args={[28, 95, 32, 64]} />
-          <meshPhysicalMaterial
+          <meshStandardMaterial
             color="#0EA5E9"
             emissive="#0284C7"
-            emissiveIntensity={0.22}
-            roughness={0.08}
-            clearcoat={1.0}
-            clearcoatRoughness={0.04}
-            transmission={0.32}
-            ior={1.33}
+            emissiveIntensity={0.25}
+            roughness={0.15}
+            metalness={0.1}
+            transparent
+            opacity={0.88}
           />
         </mesh>
 
@@ -191,7 +159,7 @@ export const BrunoSimonScenicElements: React.FC = () => {
       <group position={[-90, 0.06, 32]}>
         {/* Island Earth Mound in Fresh Grass Green */}
         <RoundedBox args={[18, 0.45, 24]} radius={0.4} smoothness={4} receiveShadow>
-          <meshPhysicalMaterial color="#3E9B4F" roughness={0.78} />
+          <meshStandardMaterial color="#3E9B4F" roughness={0.78} />
         </RoundedBox>
 
         {/* ==============================================================
@@ -205,15 +173,15 @@ export const BrunoSimonScenicElements: React.FC = () => {
           {/* Main Lavender Canopy Puff */}
           <mesh position={[0, 3.4, 0]} castShadow>
             <sphereGeometry args={[1.7, 16, 16]} />
-            <meshPhysicalMaterial color="#E8A0E8" roughness={0.55} clearcoat={0.25} />
+            <meshStandardMaterial color="#E8A0E8" roughness={0.65} />
           </mesh>
           <mesh position={[-0.9, 2.9, 0.4]} castShadow>
             <sphereGeometry args={[1.2, 14, 14]} />
-            <meshPhysicalMaterial color="#D582D2" roughness={0.55} clearcoat={0.25} />
+            <meshStandardMaterial color="#D582D2" roughness={0.65} />
           </mesh>
           <mesh position={[0.8, 3.2, -0.4]} castShadow>
             <sphereGeometry args={[1.25, 14, 14]} />
-            <meshPhysicalMaterial color="#FFAEC9" roughness={0.55} clearcoat={0.25} />
+            <meshStandardMaterial color="#FFAEC9" roughness={0.65} />
           </mesh>
         </group>
 
@@ -224,11 +192,11 @@ export const BrunoSimonScenicElements: React.FC = () => {
           </mesh>
           <mesh position={[0, 3.2, 0]} castShadow>
             <sphereGeometry args={[1.5, 16, 16]} />
-            <meshPhysicalMaterial color="#D582D2" roughness={0.55} clearcoat={0.25} />
+            <meshStandardMaterial color="#D582D2" roughness={0.65} />
           </mesh>
           <mesh position={[0.8, 2.7, 0.3]} castShadow>
             <sphereGeometry args={[1.1, 14, 14]} />
-            <meshPhysicalMaterial color="#E8A0E8" roughness={0.55} clearcoat={0.25} />
+            <meshStandardMaterial color="#E8A0E8" roughness={0.65} />
           </mesh>
         </group>
 
@@ -300,7 +268,7 @@ export const BrunoSimonScenicElements: React.FC = () => {
           {/* Retro CRT Television Cabinet */}
           <group position={[-0.4, 1.35, 0]}>
             <RoundedBox args={[1.8, 1.5, 1.5]} radius={0.22} smoothness={4} castShadow>
-              <meshPhysicalMaterial color="#1E2433" roughness={0.55} clearcoat={0.3} />
+              <meshStandardMaterial color="#1E2433" roughness={0.65} />
             </RoundedBox>
             {/* Glowing Phosphor Screen */}
             <mesh ref={tvScreenRef} position={[0, 0.08, 0.76]}>
@@ -344,7 +312,7 @@ export const BrunoSimonScenicElements: React.FC = () => {
           <group position={[-0.7, 2.2, 0.1]}>
             <mesh castShadow>
               <cylinderGeometry args={[0.12, 0.08, 0.32, 14]} />
-              <meshPhysicalMaterial color="#EF4444" roughness={0.4} clearcoat={0.3} />
+              <meshStandardMaterial color="#EF4444" roughness={0.5} />
             </mesh>
             <mesh position={[0, 0.16, 0]}>
               <circleGeometry args={[0.11, 14]} />
@@ -354,7 +322,7 @@ export const BrunoSimonScenicElements: React.FC = () => {
           <group position={[-0.32, 2.2, 0.15]}>
             <mesh castShadow>
               <cylinderGeometry args={[0.12, 0.08, 0.32, 14]} />
-              <meshPhysicalMaterial color="#EF4444" roughness={0.4} clearcoat={0.3} />
+              <meshStandardMaterial color="#EF4444" roughness={0.5} />
             </mesh>
             <mesh position={[0, 0.16, 0]}>
               <circleGeometry args={[0.11, 14]} />
@@ -366,7 +334,6 @@ export const BrunoSimonScenicElements: React.FC = () => {
 
       {/* ==============================================================
           6. CURVING RED-AND-WHITE RACETRACK CURB BARRIER
-          (Exact match to the perimeter track in the reference!)
           ============================================================== */}
       <group position={[0, 0.12, 0]}>
         {curbSegments.map((curb, i) => (
@@ -380,34 +347,16 @@ export const BrunoSimonScenicElements: React.FC = () => {
             castShadow
             receiveShadow
           >
-            <meshPhysicalMaterial
+            <meshStandardMaterial
               color={curb.isRed ? '#EF4444' : '#F8FAFC'}
-              roughness={0.48}
-              clearcoat={0.25}
+              roughness={0.6}
             />
           </RoundedBox>
         ))}
       </group>
 
       {/* ==============================================================
-          7. SCATTERED FLOATING CONFETTI / LEAF PARTICLES
-          ============================================================== */}
-      <group>
-        {confettiParticles.map((p, i) => (
-          <mesh
-            key={`confetti-${i}`}
-            position={[p.x, p.y, p.z]}
-            rotation={[p.rotX, p.rotY, 0]}
-            scale={p.scale}
-          >
-            <planeGeometry args={[0.42, 0.42]} />
-            <meshBasicMaterial color={p.color} side={THREE.DoubleSide} />
-          </mesh>
-        ))}
-      </group>
-
-      {/* ==============================================================
-          8. ARCHED PEDESTRIAN BRIDGES WITH WATER FLOWING UNDERNEATH
+          7. ARCHED PEDESTRIAN BRIDGES WITH WATER FLOWING UNDERNEATH
           ============================================================== */}
       {/* Bridge 1: Spanning to the Scenic River Island */}
       <ArchedTimberBridge from={[-77, 26]} to={[-88, 29]} width={4.2} archHeight={1.4} />
@@ -416,25 +365,15 @@ export const BrunoSimonScenicElements: React.FC = () => {
       <ArchedTimberBridge from={[-80, 68]} to={[-104, 74]} width={4.4} archHeight={1.9} />
 
       {/* ==============================================================
-          9. TACTILE LOW-POLY ROCKS & BOULDERS (Trailmakers style)
-          ============================================================== */}
-      <ScenicRocksAndBoulders />
-
-      {/* ==============================================================
-          10. SMALL ROLLING GRASSY HILLS / MOUNDS WITH CLUSTERED ROCKS
+          8. SMALL ROLLING GRASSY HILLS / MOUNDS
           ============================================================== */}
       <RollingGrassyHills />
 
-
       {/* ==============================================================
-          12. ROCKS & PEBBLES SPREAD OUT ON AND AROUND THE PATHWAYS
+          9. INSTANCED CAMPUS ROCKS, BOULDERS & PATHWAY PEBBLES
+          (Consolidated into 1 single instanced draw call!)
           ============================================================== */}
-      <PathwayPebblesAndStones />
-
-      {/* ==============================================================
-          13. FALLEN RESTING LEAVES SPREAD OUT ON AND AROUND PATHS
-          ============================================================== */}
-      <WalkwayRestingLeaves />
+      <InstancedCampusRocksAndPebbles />
     </group>
   );
 };
@@ -537,46 +476,22 @@ const ArchedTimberBridge: React.FC<{
 };
 
 /**
- * Tactile Low-Poly Rocks & Boulders (Trailmakers style)
+ * Small Rolling Grassy Hills / Mounds in fresh diorama greens
  */
-const ScenicRocksAndBoulders: React.FC = () => {
-  const rocks = useMemo(
-    () => [
-      { x: -76, z: 22, s: 1.4, rot: [0.3, 0.8, 0.2], c: '#64748B' },
-      { x: -74, z: 34, s: 1.1, rot: [0.1, 1.2, 0.5], c: '#475569' },
-      { x: -105, z: 28, s: 1.6, rot: [0.4, 0.3, 0.9], c: '#78716C' },
-      { x: -106, z: 42, s: 1.3, rot: [0.2, 2.1, 0.1], c: '#64748B' },
-      { x: -84, z: 18, s: 0.9, rot: [0.5, 0.6, 0.4], c: '#94A3B8' },
-      { x: -89, z: 46, s: 1.2, rot: [0.1, 1.5, 0.7], c: '#64748B' },
-      { x: -76, z: 62, s: 1.5, rot: [0.6, 0.4, 0.2], c: '#475569' },
-      { x: -107, z: 78, s: 1.7, rot: [0.3, 1.9, 0.4], c: '#78716C' },
-      { x: 38, z: -55, s: 1.6, rot: [0.2, 0.7, 0.3], c: '#64748B' },
-      { x: 42, z: -52, s: 1.1, rot: [0.5, 1.4, 0.1], c: '#94A3B8' },
-      { x: -48, z: -85, s: 1.8, rot: [0.4, 0.5, 0.6], c: '#475569' },
-      { x: -52, z: -88, s: 1.2, rot: [0.1, 2.3, 0.2], c: '#64748B' },
-      { x: 68, z: 45, s: 1.5, rot: [0.3, 0.9, 0.5], c: '#78716C' },
-      { x: -28, z: 75, s: 1.3, rot: [0.2, 1.1, 0.4], c: '#64748B' },
-      { x: 22, z: 95, s: 1.7, rot: [0.5, 0.2, 0.8], c: '#475569' },
-      { x: -82, z: -15, s: 1.4, rot: [0.3, 1.8, 0.2], c: '#94A3B8' },
-      { x: 78, z: -25, s: 1.6, rot: [0.4, 0.4, 0.5], c: '#64748B' },
-      { x: -18, z: -40, s: 1.2, rot: [0.1, 0.8, 0.3], c: '#78716C' },
-    ],
-    []
-  );
+const RollingGrassyHills: React.FC = () => {
+  const hills = CAMPUS_GRASSY_HILLS;
 
   return (
-    <group position={[0, 0, 0]}>
-      {rocks.map((r, i) => (
+    <group position={[0, -0.05, 0]}>
+      {hills.map((h, i) => (
         <mesh
-          key={`rock-${i}`}
-          position={[r.x, r.s * 0.45, r.z]}
-          rotation={r.rot as any}
-          scale={[r.s, r.s * 0.85, r.s]}
-          castShadow
+          key={`hill-${i}`}
+          position={[h.x, 0, h.z]}
+          scale={[1, h.h / h.r, 1]}
           receiveShadow
         >
-          <dodecahedronGeometry args={[1.0, 0]} />
-          <meshStandardMaterial color={r.c} roughness={0.88} flatShading />
+          <sphereGeometry args={[h.r, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5]} />
+          <meshStandardMaterial color={h.color} roughness={0.85} />
         </mesh>
       ))}
     </group>
@@ -584,18 +499,59 @@ const ScenicRocksAndBoulders: React.FC = () => {
 };
 
 /**
- * Small Rolling Grassy Hills / Mounds with Natural Rocks & Stones
+ * Instanced Campus Rocks, Boulders & Pathway Pebbles:
+ * All scenic boulders, hill stones, and walkway pebbles consolidated into ONE instanced mesh!
+ * Reduces 100+ separate draw calls down to 1 single draw call for ultra-smooth 60 FPS performance.
  */
-const RollingGrassyHills: React.FC = () => {
-  const hills = CAMPUS_GRASSY_HILLS;
+const InstancedCampusRocksAndPebbles: React.FC = () => {
+  const meshRef = useRef<THREE.InstancedMesh>(null);
 
-  // Clusters of natural stones and rocks situated on top and along the slopes of every hill mound
-  const hillRocks = useMemo(() => {
-    const list: Array<{ x: number; y: number; z: number; s: number; rot: [number, number, number]; c: string }> = [];
+  const rockList = useMemo(() => {
+    const list: Array<{
+      x: number;
+      y: number;
+      z: number;
+      scale: [number, number, number];
+      rot: [number, number, number];
+      color: string;
+    }> = [];
+
+    // 1. Scenic Tactile Low-Poly Boulders
+    const boulders = [
+      { x: -76, z: 22, s: 1.4, rot: [0.3, 0.8, 0.2] as [number, number, number], c: '#64748B' },
+      { x: -74, z: 34, s: 1.1, rot: [0.1, 1.2, 0.5] as [number, number, number], c: '#475569' },
+      { x: -105, z: 28, s: 1.6, rot: [0.4, 0.3, 0.9] as [number, number, number], c: '#78716C' },
+      { x: -106, z: 42, s: 1.3, rot: [0.2, 2.1, 0.1] as [number, number, number], c: '#64748B' },
+      { x: -84, z: 18, s: 0.9, rot: [0.5, 0.6, 0.4] as [number, number, number], c: '#94A3B8' },
+      { x: -89, z: 46, s: 1.2, rot: [0.1, 1.5, 0.7] as [number, number, number], c: '#64748B' },
+      { x: -76, z: 62, s: 1.5, rot: [0.6, 0.4, 0.2] as [number, number, number], c: '#475569' },
+      { x: -107, z: 78, s: 1.7, rot: [0.3, 1.9, 0.4] as [number, number, number], c: '#78716C' },
+      { x: 38, z: -55, s: 1.6, rot: [0.2, 0.7, 0.3] as [number, number, number], c: '#64748B' },
+      { x: 42, z: -52, s: 1.1, rot: [0.5, 1.4, 0.1] as [number, number, number], c: '#94A3B8' },
+      { x: -48, z: -85, s: 1.8, rot: [0.4, 0.5, 0.6] as [number, number, number], c: '#475569' },
+      { x: -52, z: -88, s: 1.2, rot: [0.1, 2.3, 0.2] as [number, number, number], c: '#64748B' },
+      { x: 68, z: 45, s: 1.5, rot: [0.3, 0.9, 0.5] as [number, number, number], c: '#78716C' },
+      { x: -28, z: 75, s: 1.3, rot: [0.2, 1.1, 0.4] as [number, number, number], c: '#64748B' },
+      { x: 22, z: 95, s: 1.7, rot: [0.5, 0.2, 0.8] as [number, number, number], c: '#475569' },
+      { x: -82, z: -15, s: 1.4, rot: [0.3, 1.8, 0.2] as [number, number, number], c: '#94A3B8' },
+      { x: 78, z: -25, s: 1.6, rot: [0.4, 0.4, 0.5] as [number, number, number], c: '#64748B' },
+      { x: -18, z: -40, s: 1.2, rot: [0.1, 0.8, 0.3] as [number, number, number], c: '#78716C' },
+    ];
+    boulders.forEach((b) => {
+      list.push({
+        x: b.x,
+        y: b.s * 0.45,
+        z: b.z,
+        scale: [b.s, b.s * 0.85, b.s],
+        rot: b.rot,
+        color: b.c,
+      });
+    });
+
+    // 2. Clustered Rocks on Grassy Hills
     const stoneColors = ['#64748B', '#475569', '#78716C', '#94A3B8', '#52525B', '#334155'];
-
-    hills.forEach((h, hIdx) => {
-      // 1. Summit rocks on crest of mound
+    CAMPUS_GRASSY_HILLS.forEach((h, hIdx) => {
+      // Summit rocks
       for (let c = 0; c < 2; c++) {
         const ang = c * 2.8 + hIdx * 1.1;
         const rad = 1.2 + c * 1.8;
@@ -609,13 +565,13 @@ const RollingGrassyHills: React.FC = () => {
           x: rx,
           y: surfaceY + s * 0.38,
           z: rz,
-          s,
+          scale: [s, s * 0.82, s],
           rot: [0.2 * (c + 1), hIdx * 1.3 + c, 0.15],
-          c: stoneColors[(hIdx + c) % stoneColors.length],
+          color: stoneColors[(hIdx + c) % stoneColors.length],
         });
       }
 
-      // 2. Slope stones on gentle hillside
+      // Slope rocks
       for (let sIdx = 0; sIdx < 4; sIdx++) {
         const ang = (sIdx / 4) * Math.PI * 2 + hIdx * 0.8;
         const rad = h.r * (0.35 + (sIdx % 3) * 0.18);
@@ -629,56 +585,15 @@ const RollingGrassyHills: React.FC = () => {
           x: rx,
           y: surfaceY + s * 0.38,
           z: rz,
-          s,
+          scale: [s, s * 0.82, s],
           rot: [0.3 * (sIdx + 1), hIdx * 0.9 + sIdx, 0.2],
-          c: stoneColors[(hIdx + sIdx + 1) % stoneColors.length],
+          color: stoneColors[(hIdx + sIdx + 1) % stoneColors.length],
         });
       }
     });
 
-    return list;
-  }, [hills]);
-
-  return (
-    <group position={[0, -0.05, 0]}>
-      {hills.map((h, i) => (
-        <mesh
-          key={`hill-${i}`}
-          position={[h.x, 0, h.z]}
-          scale={[1, h.h / h.r, 1]}
-          receiveShadow
-        >
-          <sphereGeometry args={[h.r, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.5]} />
-          <meshPhysicalMaterial color={h.color} roughness={0.82} clearcoat={0.06} />
-        </mesh>
-      ))}
-
-      {/* Rocks and stones on the raised hill mounds */}
-      {hillRocks.map((r, i) => (
-        <mesh
-          key={`hill-rock-${i}`}
-          position={[r.x, r.y, r.z]}
-          rotation={r.rot as any}
-          scale={[r.s, r.s * 0.82, r.s]}
-          castShadow
-          receiveShadow
-        >
-          <dodecahedronGeometry args={[1.0, 0]} />
-          <meshStandardMaterial color={r.c} roughness={0.88} flatShading />
-        </mesh>
-      ))}
-    </group>
-  );
-};
-
-/**
- * Pathway Pebbles & Stones spread out on and along the walkway margins
- */
-const PathwayPebblesAndStones: React.FC = () => {
-  const pebbles = useMemo(() => {
-    const list: Array<{ x: number; y: number; z: number; s: number; rot: [number, number, number]; c: string }> = [];
+    // 3. Pathway Pebbles & Stones
     const pebbleColors = ['#475569', '#64748B', '#94A3B8', '#78716C', '#CBD5E1', '#334155'];
-
     DEFAULT_CAMPUS_GRAPH.edges.forEach((edge, eIdx) => {
       const nodeA = DEFAULT_CAMPUS_GRAPH.nodes[edge.from];
       const nodeB = DEFAULT_CAMPUS_GRAPH.nodes[edge.to];
@@ -696,7 +611,6 @@ const PathwayPebblesAndStones: React.FC = () => {
       for (let i = 1; i <= count; i++) {
         const u = i / (count + 1);
         const side = i % 2 === 0 ? 1 : -1;
-        // Flanking path curbs (~2.1m to 2.7m from centerline)
         const offsetDist = 2.15 + (i % 3) * 0.28;
         const px = nodeA.visualWalkPos.x + dx * u + nx * side * offsetDist;
         const pz = nodeA.visualWalkPos.z + dz * u + nz * side * offsetDist;
@@ -708,9 +622,9 @@ const PathwayPebblesAndStones: React.FC = () => {
           x: px,
           y: s * 0.42 + 0.05,
           z: pz,
-          s,
+          scale: [s, s * 0.75, s],
           rot: [0.2 * i, eIdx * 0.6 + i, 0.15 * i],
-          c: pebbleColors[(eIdx + i) % pebbleColors.length],
+          color: pebbleColors[(eIdx + i) % pebbleColors.length],
         });
       }
     });
@@ -718,95 +632,36 @@ const PathwayPebblesAndStones: React.FC = () => {
     return list;
   }, []);
 
-  return (
-    <group>
-      {pebbles.map((p, i) => (
-        <mesh
-          key={`path-peb-${i}`}
-          position={[p.x, p.y, p.z]}
-          rotation={p.rot as any}
-          scale={[p.s, p.s * 0.75, p.s]}
-          castShadow
-          receiveShadow
-        >
-          <dodecahedronGeometry args={[1.0, 0]} />
-          <meshStandardMaterial color={p.c} roughness={0.88} flatShading />
-        </mesh>
-      ))}
-    </group>
-  );
-};
+  useLayoutEffect(() => {
+    if (!meshRef.current) return;
+    const dummy = new THREE.Object3D();
+    const tempColor = new THREE.Color();
 
-/**
- * Fallen Resting Leaves scattered on the walkways and flanking curbs
- */
-const WalkwayRestingLeaves: React.FC = () => {
-  const restingLeaves = useMemo(() => {
-    const list: Array<{ x: number; y: number; z: number; rotX: number; rotY: number; color: string; scale: number }> = [];
-    const colors = [
-      '#F59E0B', // Golden Amber
-      '#FB923C', // Sunburst Orange
-      '#F43F5E', // Coral Rose
-      '#EC4899', // Sakura Pink
-      '#10B981', // Spring Mint
-      '#FBBF24', // Sunny Gold
-      '#E11D48', // Crimson Red
-      '#84CC16', // Fresh Lime
-    ];
-
-    DEFAULT_CAMPUS_GRAPH.edges.forEach((edge, eIdx) => {
-      const nodeA = DEFAULT_CAMPUS_GRAPH.nodes[edge.from];
-      const nodeB = DEFAULT_CAMPUS_GRAPH.nodes[edge.to];
-      if (!nodeA || !nodeB) return;
-
-      const dx = nodeB.visualWalkPos.x - nodeA.visualWalkPos.x;
-      const dz = nodeB.visualWalkPos.z - nodeA.visualWalkPos.z;
-      const len = Math.hypot(dx, dz);
-      if (len < 4) return;
-
-      const nx = -dz / len;
-      const nz = dx / len;
-
-      const count = Math.min(5, Math.floor(len / 8));
-      for (let i = 1; i <= count; i++) {
-        const u = i / (count + 1);
-        // Cross offset between -1.6m (on path) and +2.2m (on curb/border)
-        const crossOffset = ((i * 17 + eIdx * 31) % 40) / 10 - 2.0;
-        const lx = nodeA.visualWalkPos.x + dx * u + nx * crossOffset;
-        const lz = nodeA.visualWalkPos.z + dz * u + nz * crossOffset;
-
-        if (isPointInsideAnyBuilding({ x: lx, z: lz }, 0.5)) continue;
-
-        // Path surface is at y=0.08-0.10, so y=0.12 sits directly atop pavement
-        list.push({
-          x: lx,
-          y: 0.12 + ((i + eIdx) % 3) * 0.015,
-          z: lz,
-          rotX: -Math.PI / 2 + (((i * 7) % 5) - 2) * 0.06,
-          rotY: i * 2.3 + eIdx * 1.7,
-          color: colors[(eIdx * 3 + i) % colors.length],
-          scale: 0.34 + ((i + eIdx) % 4) * 0.06,
-        });
-      }
+    rockList.forEach((r, i) => {
+      dummy.position.set(r.x, r.y, r.z);
+      dummy.rotation.set(r.rot[0], r.rot[1], r.rot[2]);
+      dummy.scale.set(r.scale[0], r.scale[1], r.scale[2]);
+      dummy.updateMatrix();
+      meshRef.current!.setMatrixAt(i, dummy.matrix);
+      tempColor.set(r.color);
+      meshRef.current!.setColorAt(i, tempColor);
     });
 
-    return list;
-  }, []);
+    meshRef.current.instanceMatrix.needsUpdate = true;
+    if (meshRef.current.instanceColor) {
+      meshRef.current.instanceColor.needsUpdate = true;
+    }
+  }, [rockList]);
 
   return (
-    <group>
-      {restingLeaves.map((leaf, i) => (
-        <mesh
-          key={`rest-leaf-${i}`}
-          position={[leaf.x, leaf.y, leaf.z]}
-          rotation={[leaf.rotX, leaf.rotY, 0]}
-          scale={leaf.scale}
-        >
-          <planeGeometry args={[0.55, 0.42]} />
-          <meshBasicMaterial color={leaf.color} side={THREE.DoubleSide} transparent opacity={0.92} />
-        </mesh>
-      ))}
-    </group>
+    <instancedMesh
+      ref={meshRef}
+      args={[undefined, undefined, rockList.length]}
+      frustumCulled={false}
+    >
+      <dodecahedronGeometry args={[1.0, 0]} />
+      <meshStandardMaterial roughness={0.88} flatShading />
+    </instancedMesh>
   );
 };
 

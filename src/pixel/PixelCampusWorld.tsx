@@ -1,28 +1,49 @@
 import confetti from 'canvas-confetti';
 import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
   Compass,
   Footprints,
+  MapPin,
+  Navigation,
+  PartyPopper,
+  PawPrint,
   Sparkles,
+  Square,
+  X,
+  Zap,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { PLACES_BY_ID } from '../data/campusPlaces';
 import { useCampusStore } from '../store/useCampusStore';
 import { PixelPetGenerator } from './pixelPetGenerator';
 import { PixelSpriteGenerator } from './pixelSpriteGenerator';
 import {
+  computeClampedWorldPosition,
+  computeInitialMapZoom,
+  computeMinCoverZoom,
+  findPixelMapRoute,
+  getPixelBuilding,
   isPositionBlocked,
+  MAX_MAP_ZOOM,
   PIXEL_BUILDINGS,
   PixelBuildingDef,
+  PixelRouteResult,
   PixelTilemapRenderer,
-  TILE_SIZE,
-  worldToTile,
+  WORLD_MAP_HEIGHT,
+  WORLD_MAP_IMAGE_URL,
+  WORLD_MAP_WIDTH,
 } from './pixelTilemap';
 import {
   PixelAnimState,
   PixelCharacterConfig,
   PixelDirection,
+  PixelPetSpecies,
   PixelPetState,
   profileToPixelConfig,
 } from './types';
@@ -31,97 +52,282 @@ export interface PixelCampusWorldProps {
   onOpenStudio?: () => void;
 }
 
+interface Local2DWalkState {
+  phase: 'preview' | 'walk' | 'arrived';
+  building: PixelBuildingDef;
+  route: PixelRouteResult;
+}
+
 export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
   const worldContainerRef = useRef<Container | null>(null);
   const pathGraphicsRef = useRef<Graphics | null>(null);
+  const highlightGraphicsRef = useRef<Graphics | null>(null);
+  const emoteGraphicsRef = useRef<Graphics | null>(null);
 
   // Store state
   const profile = useCampusStore((s) => s.profile);
   const uiMode = useCampusStore((s) => s.uiMode);
+  const activeSheet = useCampusStore((s) => s.activeSheet);
   const currentBlockId = useCampusStore((s) => s.currentBlockId);
   const selectedPlaceId = useCampusStore((s) => s.selectedPlaceId);
-  const activeRoute = useCampusStore((s) => s.activeRoute);
-  const demoSpeed = useCampusStore((s) => s.demoSpeed);
   const selectDestination = useCampusStore((s) => s.selectDestination);
   const triggerArrival = useCampusStore((s) => s.triggerArrival);
   const syncWalkProgress = useCampusStore((s) => s.syncWalkProgressFromFrame);
 
-  // Character config
+  // Texture Cache to prevent GC leaks and keep steady 60 FPS
+  const textureCacheRef = useRef<Map<string, Texture>>(new Map());
+  const sheetVersionRef = useRef(PixelSpriteGenerator.getSheetVersion());
+
+  // Character config synced with store profile
   const charConfigRef = useRef<PixelCharacterConfig>(profileToPixelConfig(profile));
   useEffect(() => {
     charConfigRef.current = profileToPixelConfig(profile);
   }, [profile]);
 
-  // Initial Spawn Position: Outside Main Gate
-  const gateBuilding = PIXEL_BUILDINGS.find((b) => b.id === 'GATE') || PIXEL_BUILDINGS[0];
-  const spawnX = gateBuilding.entranceTx * TILE_SIZE;
-  const spawnY = gateBuilding.entranceTy * TILE_SIZE;
+  // Initial Spawn Position: Main Gate entrance on campus-world-map.jpg
+  const gateBuilding = getPixelBuilding('GATE') ?? PIXEL_BUILDINGS[0];
+  const spawnX = gateBuilding.entranceX;
+  const spawnY = gateBuilding.entranceY;
 
   const playerPosRef = useRef({ x: spawnX, y: spawnY });
   const playerDirRef = useRef<PixelDirection>('down');
   const playerAnimRef = useRef<PixelAnimState>('idle');
   const playerFrameRef = useRef(0);
 
-  const petPosRef = useRef({ x: spawnX - 14, y: spawnY + 4 });
+  const petPosRef = useRef({ x: spawnX - 24, y: spawnY + 4 });
   const petDirRef = useRef<PixelDirection>('down');
   const petAnimRef = useRef<PixelPetState>('idle');
   const petFrameRef = useRef(0);
 
-  // Breadcrumbs for pet companion follow
+  const petEmoteRef = useRef<{
+    type: 'heart' | 'exclamation' | 'music' | null;
+    timer: number;
+  }>({ type: null, timer: 0 });
+
   const breadcrumbsRef = useRef<Array<{ x: number; y: number }>>([
-    { x: spawnX - 6, y: spawnY },
-    { x: spawnX - 12, y: spawnY + 2 },
+    { x: spawnX - 10, y: spawnY },
+    { x: spawnX - 20, y: spawnY + 2 },
   ]);
 
-  // Camera state — strictly tracks player position!
+  // Case 003: Responsive initial zoom — enlarged full-bleed on laptop, crisp fit on mobile (zero empty green void)
+  const initialZoom =
+    typeof window !== 'undefined'
+      ? computeInitialMapZoom(window.innerWidth, window.innerHeight)
+      : 1.35;
   const cameraRef = useRef({
     x: spawnX,
-    y: spawnY,
-    zoom: 2.3, // Authentic Pokémon GBA scale
+    y: spawnY + 120,
+    zoom: initialZoom,
+    targetX: null as number | null,
+    targetY: null as number | null,
+    isDragging: false,
+    dragOffsetX: 0,
+    dragOffsetY: 0,
   });
 
+  // Active 2D road-graph route waypoints for both global store walks and 2D-only building walks
+  const activePixelWaypointsRef = useRef<Array<{ x: number; y: number }>>([]);
+  const activeRouteTotalPxRef = useRef(0);
+  const walkedPxRef = useRef(0);
   const waypointIdxRef = useRef(0);
-  const [zoomLevel, setZoomLevel] = useState(2.3);
-  const keysPressedRef = useRef<{ [key: string]: boolean }>({});
+  const hoveredBuildingRef = useRef<PixelBuildingDef | null>(null);
 
-  // Celebration upon arrival
+  // Local navigation state for 2D-only buildings on the final map (Cricket, Football, Parking, etc.)
+  const [local2DWalk, setLocal2DWalk] = useState<Local2DWalkState | null>(null);
+  const local2DWalkRef = useRef<Local2DWalkState | null>(null);
+  useEffect(() => {
+    local2DWalkRef.current = local2DWalk;
+  }, [local2DWalk]);
+
+  const keysPressedRef = useRef<Record<string, boolean>>({});
+  const isSprintingRef = useRef(false);
+  const [isSprinting, setIsSprinting] = useState(false);
+
+  const [currentAreaName, setCurrentAreaName] = useState<string>('MAIN GATE');
+  const [nearbyBuilding, setNearbyBuilding] = useState<PixelBuildingDef | null>(null);
+  const nearbyBuildingRef = useRef<PixelBuildingDef | null>(null);
+  useEffect(() => {
+    nearbyBuildingRef.current = nearbyBuilding;
+  }, [nearbyBuilding]);
+
+  const triggerPetEmote = useCallback((type: 'heart' | 'exclamation' | 'music') => {
+    petEmoteRef.current = { type, timer: 2.2 };
+  }, []);
+
+  // Preload all 12 artist sprite sheets on mount and flush texture cache when ready
+  useEffect(() => {
+    PixelSpriteGenerator.preloadAllSheets();
+    return PixelSpriteGenerator.subscribeSheetsReady(() => {
+      sheetVersionRef.current = PixelSpriteGenerator.getSheetVersion();
+      textureCacheRef.current.clear();
+    });
+  }, []);
+
+  // Open either global destination card (for CAMPUS_PLACES) or local 2D card (for 2D-only map buildings)
+  const handleSelectMapBuilding = useCallback(
+    (building: PixelBuildingDef) => {
+      const route = findPixelMapRoute(playerPosRef.current, building.id);
+      activePixelWaypointsRef.current = route.ok ? route.waypoints : [];
+      activeRouteTotalPxRef.current = route.totalPixelDist;
+      waypointIdxRef.current = 0;
+
+      // Smoothly pan camera to frame the selected building
+      cameraRef.current.targetX = building.x + building.w * 0.5;
+      cameraRef.current.targetY = building.y + building.h * 0.5;
+
+      if (PLACES_BY_ID[building.id]) {
+        setLocal2DWalk(null);
+        selectDestination(building.id);
+      } else {
+        setLocal2DWalk({
+          phase: 'preview',
+          building,
+          route,
+        });
+      }
+    },
+    [selectDestination]
+  );
+
+  // Celebration upon global store arrival
   useEffect(() => {
     if (uiMode === 'arrived') {
       playerAnimRef.current = 'celebrate';
       petAnimRef.current = 'celebrate';
-      confetti({
-        particleCount: 60,
-        spread: 70,
-        origin: { y: 0.6 },
-        colors: ['#EF4444', '#10B981', '#3B82F6', '#F59E0B'],
-      });
+      triggerPetEmote('heart');
+      try {
+        confetti({
+          particleCount: 55,
+          spread: 68,
+          origin: { y: 0.6 },
+          colors: ['#5A4FE8', '#FF8A5B', '#FFE59A', '#16A34A'],
+        });
+      } catch {
+        // Ignore in headless environments
+      }
     }
-  }, [uiMode]);
+  }, [uiMode, triggerPetEmote]);
 
-  // Teleport player when changing block in explore mode
+  // Teleport player when changing current starting block via "I'm at:" picker
   useEffect(() => {
     if (uiMode !== 'walk') {
-      const b = PIXEL_BUILDINGS.find((item) => item.id === currentBlockId);
+      const b = getPixelBuilding(currentBlockId);
       if (b) {
-        const tx = b.entranceTx * TILE_SIZE;
-        const ty = b.entranceTy * TILE_SIZE;
-        playerPosRef.current = { x: tx, y: ty };
-        cameraRef.current.x = tx;
-        cameraRef.current.y = ty;
+        playerPosRef.current = { x: b.entranceX, y: b.entranceY };
+        petPosRef.current = { x: b.entranceX - 20, y: b.entranceY + 4 };
+        breadcrumbsRef.current = [{ x: b.entranceX - 10, y: b.entranceY }];
+        cameraRef.current.targetX = null;
+        cameraRef.current.targetY = null;
+        cameraRef.current.x = b.entranceX;
+        cameraRef.current.y = b.entranceY;
       }
     }
   }, [currentBlockId, uiMode]);
 
-  // Reset navigation waypoints when starting a walk
+  // Recompute exact yellow-road 2D route whenever global selectedPlaceId or walk mode updates
   useEffect(() => {
+    if (!selectedPlaceId) {
+      if (!local2DWalkRef.current) {
+        activePixelWaypointsRef.current = [];
+        cameraRef.current.targetX = null;
+        cameraRef.current.targetY = null;
+      }
+      return;
+    }
+
+    const targetB = getPixelBuilding(selectedPlaceId);
+    if (!targetB) return;
+
+    const route = findPixelMapRoute(playerPosRef.current, targetB.id);
+    activePixelWaypointsRef.current = route.ok ? route.waypoints : [];
+    activeRouteTotalPxRef.current = route.totalPixelDist;
+    waypointIdxRef.current = 0;
+    walkedPxRef.current = 0;
+
     if (uiMode === 'walk') {
-      waypointIdxRef.current = 0;
+      setLocal2DWalk(null);
+      cameraRef.current.targetX = null;
+      cameraRef.current.targetY = null;
       playerAnimRef.current = 'walk';
       petAnimRef.current = 'walk';
+      triggerPetEmote('exclamation');
+    } else if (uiMode === 'explore') {
+      cameraRef.current.targetX = targetB.x + targetB.w * 0.5;
+      cameraRef.current.targetY = targetB.y + targetB.h * 0.5;
     }
-  }, [uiMode, activeRoute]);
+  }, [selectedPlaceId, uiMode, triggerPetEmote]);
+
+  // Start local 2D walk for map-only buildings (Cricket, Football, Parking, Cyber, etc.)
+  const startLocal2DWalk = useCallback(() => {
+    if (!local2DWalk) return;
+    const route = findPixelMapRoute(playerPosRef.current, local2DWalk.building.id);
+    activePixelWaypointsRef.current = route.ok ? route.waypoints : [];
+    activeRouteTotalPxRef.current = route.totalPixelDist;
+    waypointIdxRef.current = 0;
+    walkedPxRef.current = 0;
+    cameraRef.current.targetX = null;
+    cameraRef.current.targetY = null;
+    playerAnimRef.current = 'walk';
+    petAnimRef.current = 'walk';
+    triggerPetEmote('exclamation');
+    setLocal2DWalk({
+      phase: 'walk',
+      building: local2DWalk.building,
+      route,
+    });
+  }, [local2DWalk, triggerPetEmote]);
+
+  const stopLocal2DWalk = useCallback(() => {
+    setLocal2DWalk(null);
+    activePixelWaypointsRef.current = [];
+    cameraRef.current.targetX = null;
+    cameraRef.current.targetY = null;
+    playerAnimRef.current = 'idle';
+    petAnimRef.current = 'sit';
+  }, []);
+
+  // Texture Cache Helpers
+  const getCachedPlayerTexture = useCallback(
+    (
+      config: PixelCharacterConfig,
+      dir: PixelDirection,
+      anim: PixelAnimState,
+      frame: number
+    ): Texture => {
+      const key = `p_${sheetVersionRef.current}_${config.avatarPreset}_${config.outfitTone}_${dir}_${anim}_${frame}`;
+      let tex = textureCacheRef.current.get(key);
+      if (!tex) {
+        const canvas = PixelSpriteGenerator.renderFrame(config, dir, anim, frame);
+        tex = Texture.from(canvas);
+        tex.source.scaleMode = 'nearest';
+        textureCacheRef.current.set(key, tex);
+      }
+      return tex;
+    },
+    []
+  );
+
+  const getCachedPetTexture = useCallback(
+    (
+      species: PixelPetSpecies,
+      dir: PixelDirection,
+      anim: PixelPetState,
+      frame: number
+    ): Texture => {
+      const key = `pet_${species}_${dir}_${anim}_${frame}`;
+      let tex = textureCacheRef.current.get(key);
+      if (!tex) {
+        const canvas = PixelPetGenerator.renderPetFrame(species, dir, anim, frame);
+        tex = Texture.from(canvas);
+        tex.source.scaleMode = 'nearest';
+        textureCacheRef.current.set(key, tex);
+      }
+      return tex;
+    },
+    []
+  );
 
   // Mount PixiJS Canvas Application
   useEffect(() => {
@@ -136,13 +342,17 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
     appRef.current = app;
 
     let resizeObserver: ResizeObserver | null = null;
+    let wheelHandler: ((e: WheelEvent) => void) | null = null;
+    let canvasPointerDown: ((e: PointerEvent) => void) | null = null;
+    let canvasPointerMove: ((e: PointerEvent) => void) | null = null;
+    let canvasPointerUp: ((e: PointerEvent) => void) | null = null;
 
     (async () => {
       try {
         await app.init({
           width,
           height,
-          backgroundColor: '#80CE78',
+          backgroundColor: '#2B7A3B',
           autoDensity: true,
           resolution: Math.min(window.devicePixelRatio || 1, 2),
           antialias: false,
@@ -156,73 +366,236 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
           return;
         }
 
+        app.canvas.style.touchAction = 'none';
         container.appendChild(app.canvas);
 
         const world = new Container();
         worldContainerRef.current = world;
         app.stage.addChild(world);
 
-        // 1. Tilemap Layer
-        const mapCanvas = PixelTilemapRenderer.getMapCanvas();
-        const mapTexture = Texture.from(mapCanvas);
-        mapTexture.source.scaleMode = 'nearest';
-        const mapSprite = new Sprite(mapTexture);
+        // 1. Final World Design 2x Map Sprite (2896x2172 @2x rendered in 1448x1086 logical space)
+        const fallbackCanvas = PixelTilemapRenderer.getMapCanvas();
+        const fallbackTex = Texture.from(fallbackCanvas);
+        fallbackTex.source.scaleMode = 'nearest';
+        const mapSprite = new Sprite(fallbackTex);
+        mapSprite.width = WORLD_MAP_WIDTH;
+        mapSprite.height = WORLD_MAP_HEIGHT;
         world.addChild(mapSprite);
 
-        // 2. Active Route & Waypoint Paw Prints Layer
+        // Load the final 2x World Design image cleanly into the map Sprite
+        const mapImg = new Image();
+        mapImg.crossOrigin = 'anonymous';
+        mapImg.onload = () => {
+          if (isCancelled || !app.renderer) return;
+          const artTex = Texture.from(mapImg);
+          artTex.source.scaleMode = 'linear';
+          mapSprite.texture = artTex;
+          mapSprite.width = WORLD_MAP_WIDTH;
+          mapSprite.height = WORLD_MAP_HEIGHT;
+        };
+        mapImg.src = WORLD_MAP_IMAGE_URL;
+
+        // 2. Building Hover / Selection Highlight Layer
+        const highlightGraphics = new Graphics();
+        highlightGraphicsRef.current = highlightGraphics;
+        world.addChild(highlightGraphics);
+
+        // 3. Active Route & Paw-Print Trail Layer (strictly along yellow roads)
         const pathGraphics = new Graphics();
         pathGraphicsRef.current = pathGraphics;
         world.addChild(pathGraphics);
 
-        // 3. Pet Sprite
-        const petCanvas = PixelPetGenerator.renderPetFrame('dog', 'down', 'idle', 0);
-        const petTexture = Texture.from(petCanvas);
-        petTexture.source.scaleMode = 'nearest';
-        const petSprite = new Sprite(petTexture);
-        petSprite.anchor.set(0.5, 0.85);
+        // 4. Pet Companion Sprite
+        const initialPetTexture = getCachedPetTexture('dog', 'down', 'idle', 0);
+        const petSprite = new Sprite(initialPetTexture);
+        petSprite.anchor.set(0.5, 0.88);
+        petSprite.scale.set(0.95);
+        petSprite.eventMode = 'static';
+        petSprite.cursor = 'pointer';
+        petSprite.on('pointerdown', () => {
+          triggerPetEmote('heart');
+          petAnimRef.current = 'celebrate';
+        });
         world.addChild(petSprite);
 
-        // 4. Player Sprite
-        const playerCanvas = PixelSpriteGenerator.renderFrame(
+        // 5. Pet Emotion Bubble Layer
+        const emoteGraphics = new Graphics();
+        emoteGraphicsRef.current = emoteGraphics;
+        world.addChild(emoteGraphics);
+
+        // 6. Player Character Sprite (Final Artist Pixel Art)
+        const initialPlayerTexture = getCachedPlayerTexture(
           charConfigRef.current,
           'down',
           'idle',
           0
         );
-        const playerTexture = Texture.from(playerCanvas);
-        playerTexture.source.scaleMode = 'nearest';
-        const playerSprite = new Sprite(playerTexture);
-        playerSprite.anchor.set(0.5, 0.9);
+        const playerSprite = new Sprite(initialPlayerTexture);
+        playerSprite.anchor.set(0.5, 0.92);
+        playerSprite.scale.set(1.22);
         world.addChild(playerSprite);
 
-        // Interactive Building Clicks
+        // Interactive Pointer Hover, Drag-to-Pan, Mobile Pinch-to-Zoom & Building Click
+        let dragStartScreenX = 0;
+        let dragStartScreenY = 0;
+        let dragStartCamX = 0;
+        let dragStartCamY = 0;
+        let didDrag = false;
+        let isPinching = false;
+
+        // Track active touch/pointer contacts for native 2-finger mobile pinch-to-zoom
+        const activePointers = new Map<number, { x: number; y: number }>();
+        let pinchStartDist = 0;
+        let pinchStartZoom = cameraRef.current.zoom;
+        let pinchStartMidWorldX = cameraRef.current.x;
+        let pinchStartMidWorldY = cameraRef.current.y;
+
+        canvasPointerDown = (e: PointerEvent) => {
+          activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (activePointers.size === 2) {
+            const pts = Array.from(activePointers.values());
+            pinchStartDist = Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+            pinchStartZoom = cameraRef.current.zoom;
+            const rect = app.canvas.getBoundingClientRect();
+            const midScreenX = (pts[0].x + pts[1].x) * 0.5 - rect.left;
+            const midScreenY = (pts[0].y + pts[1].y) * 0.5 - rect.top;
+            pinchStartMidWorldX = (midScreenX - world.x) / Math.max(0.01, world.scale.x);
+            pinchStartMidWorldY = (midScreenY - world.y) / Math.max(0.01, world.scale.y);
+            isPinching = true;
+            didDrag = true;
+            cameraRef.current.isDragging = false;
+          }
+        };
+
+        canvasPointerMove = (e: PointerEvent) => {
+          if (!activePointers.has(e.pointerId)) return;
+          activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (isPinching && activePointers.size >= 2) {
+            const pts = Array.from(activePointers.values());
+            const dist = Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+            const minZoom = computeMinCoverZoom(app.screen.width, app.screen.height);
+            const nextZoom = Math.min(
+              MAX_MAP_ZOOM,
+              Math.max(minZoom, pinchStartZoom * (dist / pinchStartDist))
+            );
+            cameraRef.current.zoom = nextZoom;
+            cameraRef.current.targetX = Math.max(0, Math.min(WORLD_MAP_WIDTH, pinchStartMidWorldX));
+            cameraRef.current.targetY = Math.max(0, Math.min(WORLD_MAP_HEIGHT, pinchStartMidWorldY));
+          }
+        };
+
+        canvasPointerUp = (e: PointerEvent) => {
+          activePointers.delete(e.pointerId);
+          if (activePointers.size < 2) {
+            isPinching = false;
+          }
+        };
+
+        app.canvas.addEventListener('pointerdown', canvasPointerDown);
+        app.canvas.addEventListener('pointermove', canvasPointerMove);
+        app.canvas.addEventListener('pointerup', canvasPointerUp);
+        app.canvas.addEventListener('pointercancel', canvasPointerUp);
+
         mapSprite.eventMode = 'static';
+        mapSprite.cursor = 'grab';
+
         mapSprite.on('pointerdown', (e) => {
+          if (isPinching || activePointers.size >= 2) return;
+          cameraRef.current.isDragging = true;
+          didDrag = false;
+          dragStartScreenX = e.global.x;
+          dragStartScreenY = e.global.y;
+          dragStartCamX = cameraRef.current.x;
+          dragStartCamY = cameraRef.current.y;
+          mapSprite.cursor = 'grabbing';
+        });
+
+        mapSprite.on('pointermove', (e) => {
+          if (isPinching || activePointers.size >= 2) return;
+          const localPos = e.getLocalPosition(world);
+          if (cameraRef.current.isDragging) {
+            const dx = e.global.x - dragStartScreenX;
+            const dy = e.global.y - dragStartScreenY;
+            if (Math.hypot(dx, dy) > 6) {
+              didDrag = true;
+              const z = cameraRef.current.zoom;
+              cameraRef.current.targetX = Math.max(
+                0,
+                Math.min(WORLD_MAP_WIDTH, dragStartCamX - dx / z)
+              );
+              cameraRef.current.targetY = Math.max(
+                0,
+                Math.min(WORLD_MAP_HEIGHT, dragStartCamY - dy / z)
+              );
+            }
+            return;
+          }
+
+          let hovered: PixelBuildingDef | null = null;
+          for (const b of PIXEL_BUILDINGS) {
+            if (
+              localPos.x >= b.x &&
+              localPos.x <= b.x + b.w &&
+              localPos.y >= b.y &&
+              localPos.y <= b.y + b.h
+            ) {
+              hovered = b;
+              break;
+            }
+          }
+          hoveredBuildingRef.current = hovered;
+          mapSprite.cursor = hovered ? 'pointer' : 'grab';
+        });
+
+        const endDrag = () => {
+          cameraRef.current.isDragging = false;
+          mapSprite.cursor = hoveredBuildingRef.current ? 'pointer' : 'grab';
+        };
+
+        mapSprite.on('pointerup', (e) => {
+          const wasDrag = didDrag || isPinching;
+          endDrag();
+          if (wasDrag) return;
+
           const localPos = e.getLocalPosition(world);
           for (const b of PIXEL_BUILDINGS) {
-            const bx = b.tx * TILE_SIZE;
-            const by = b.ty * TILE_SIZE;
-            const bw = b.wTiles * TILE_SIZE;
-            const bh = b.hTiles * TILE_SIZE;
             if (
-              localPos.x >= bx &&
-              localPos.x <= bx + bw &&
-              localPos.y >= by &&
-              localPos.y <= by + bh
+              localPos.x >= b.x &&
+              localPos.x <= b.x + b.w &&
+              localPos.y >= b.y &&
+              localPos.y <= b.y + b.h
             ) {
-              selectDestination(b.id);
+              handleSelectMapBuilding(b);
               return;
             }
           }
         });
+        mapSprite.on('pointerupoutside', endDrag);
+        mapSprite.on('pointercancel', endDrag);
 
-        // ResizeObserver
+        // Case 003: Smooth wheel zoom clamped to cover-fit minimum so empty margins never appear
+        wheelHandler = (e: WheelEvent) => {
+          e.preventDefault();
+          const delta = e.deltaY > 0 ? -0.15 : 0.15;
+          const minZoom = computeMinCoverZoom(app.screen.width, app.screen.height);
+          cameraRef.current.zoom = Math.min(
+            MAX_MAP_ZOOM,
+            Math.max(minZoom, cameraRef.current.zoom + delta)
+          );
+        };
+        app.canvas.addEventListener('wheel', wheelHandler, { passive: false });
+
+        // ResizeObserver — keep zoom >= cover-fit minimum when window resizes
         resizeObserver = new ResizeObserver((entries) => {
           for (const entry of entries) {
             const w = Math.floor(entry.contentRect.width);
             const h = Math.floor(entry.contentRect.height);
             if (w > 0 && h > 0 && app.renderer) {
               app.renderer.resize(w, h);
+              const minZoom = computeMinCoverZoom(w, h);
+              if (cameraRef.current.zoom < minZoom) {
+                cameraRef.current.zoom = minZoom;
+              }
             }
           }
         });
@@ -230,69 +603,100 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
 
         let animTick = 0;
         let lastTime = performance.now();
+        let lastHudSync = 0;
 
-        // Main 60 FPS Game Loop
+        // Main 60 FPS Loop
         app.ticker.add(() => {
           const now = performance.now();
           const dt = Math.min((now - lastTime) / 1000, 0.1);
           lastTime = now;
           animTick += dt;
 
-          if (animTick >= 0.12) {
+          const speedMultiplier = isSprintingRef.current ? 1.8 : 1.0;
+          const frameInterval = isSprintingRef.current ? 0.09 : 0.14;
+
+          if (animTick >= frameInterval) {
             animTick = 0;
             playerFrameRef.current = (playerFrameRef.current + 1) % 4;
             petFrameRef.current = (petFrameRef.current + 1) % 4;
           }
 
+          if (petEmoteRef.current.timer > 0) {
+            petEmoteRef.current.timer -= dt;
+          }
+
           // ==========================================
-          // 1. MOVEMENT & COLLISION (Cannot Walk on Buildings!)
+          // 1. AUTONOMOUS A* WALK OR MANUAL EXPLORE
           // ==========================================
-          const currentUIMode = useCampusStore.getState().uiMode;
-          const currentSpeed = useCampusStore.getState().demoSpeed;
-          const route = useCampusStore.getState().activeRoute;
-          const destId = useCampusStore.getState().selectedPlaceId;
+          const storeState = useCampusStore.getState();
+          const currentUIMode = storeState.uiMode;
+          const currentSpeed = storeState.demoSpeed;
+          const localWalk = local2DWalkRef.current;
+
+          const isGlobalWalk = currentUIMode === 'walk';
+          const isLocalWalk = localWalk?.phase === 'walk';
+          const waypoints = activePixelWaypointsRef.current;
 
           let isWalking = false;
 
-          if (currentUIMode === 'walk' && destId && currentSpeed > 0) {
-            // Autonomous Walk to target building entrance
-            isWalking = true;
-            playerAnimRef.current = 'walk';
-            petAnimRef.current = currentSpeed >= 4 ? 'run' : 'walk';
-
-            const targetBuilding =
-              PIXEL_BUILDINGS.find((b) => b.id === destId) || PIXEL_BUILDINGS[0];
-            const targetX = targetBuilding.entranceTx * TILE_SIZE;
-            const targetY = targetBuilding.entranceTy * TILE_SIZE;
-
-            const dx = targetX - playerPosRef.current.x;
-            const dy = targetY - playerPosRef.current.y;
-            const dist = Math.hypot(dx, dy);
-
-            const moveSpeed = 52 * currentSpeed * dt;
-
-            if (dist > 4) {
-              const vx = (dx / dist) * Math.min(moveSpeed, dist);
-              const vy = (dy / dist) * Math.min(moveSpeed, dist);
-
-              // Move along unblocked axis
-              if (!isPositionBlocked(playerPosRef.current.x + vx, playerPosRef.current.y)) {
-                playerPosRef.current.x += vx;
-              }
-              if (!isPositionBlocked(playerPosRef.current.x, playerPosRef.current.y + vy)) {
-                playerPosRef.current.y += vy;
-              }
-
-              if (Math.abs(dx) > Math.abs(dy)) {
-                playerDirRef.current = dx > 0 ? 'right' : 'left';
-              } else {
-                playerDirRef.current = dy > 0 ? 'down' : 'up';
-              }
+          if ((isGlobalWalk || isLocalWalk) && waypoints.length > 0) {
+            const effectiveSpeed = isGlobalWalk ? currentSpeed : 1;
+            if (effectiveSpeed === 0) {
+              playerAnimRef.current = 'idle';
+              petAnimRef.current = 'sit';
             } else {
-              triggerArrival();
+              isWalking = true;
+              playerAnimRef.current = 'walk';
+              petAnimRef.current = effectiveSpeed >= 4 || isSprintingRef.current ? 'run' : 'walk';
+
+              const curIdx = Math.min(waypointIdxRef.current, waypoints.length - 1);
+              const targetWp = waypoints[curIdx];
+              const dx = targetWp.x - playerPosRef.current.x;
+              const dy = targetWp.y - playerPosRef.current.y;
+              const dist = Math.hypot(dx, dy);
+
+              const movePxPerSec = 95 * effectiveSpeed * speedMultiplier;
+              const step = movePxPerSec * dt;
+
+              if (dist > 3) {
+                const advance = Math.min(step, dist);
+                playerPosRef.current.x += (dx / dist) * advance;
+                playerPosRef.current.y += (dy / dist) * advance;
+                walkedPxRef.current += advance;
+
+                if (Math.abs(dx) > Math.abs(dy)) {
+                  playerDirRef.current = dx > 0 ? 'right' : 'left';
+                } else {
+                  playerDirRef.current = dy > 0 ? 'down' : 'up';
+                }
+              } else if (curIdx < waypoints.length - 1) {
+                waypointIdxRef.current += 1;
+              } else {
+                // Arrived cleanly at entrance!
+                playerPosRef.current.x = targetWp.x;
+                playerPosRef.current.y = targetWp.y;
+                if (isGlobalWalk) {
+                  triggerArrival();
+                } else if (isLocalWalk && localWalk) {
+                  playerAnimRef.current = 'celebrate';
+                  petAnimRef.current = 'celebrate';
+                  triggerPetEmote('heart');
+                  setLocal2DWalk({ ...localWalk, phase: 'arrived' });
+                  try {
+                    confetti({
+                      particleCount: 55,
+                      spread: 68,
+                      origin: { y: 0.6 },
+                      colors: ['#5A4FE8', '#FF8A5B', '#FFE59A', '#16A34A'],
+                    });
+                  } catch {
+                    // ignore
+                  }
+                }
+              }
             }
-          } else if (currentUIMode === 'explore') {
-            // Manual keyboard / D-pad walk with solid collision sliding
+          } else if (currentUIMode === 'explore' && localWalk?.phase !== 'arrived') {
+            // Manual WASD / Arrow / D-Pad walking with smooth wall sliding
             let mx = 0;
             let my = 0;
             const keys = keysPressedRef.current;
@@ -304,19 +708,19 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
 
             if (mx !== 0 || my !== 0) {
               isWalking = true;
+              cameraRef.current.targetX = null;
+              cameraRef.current.targetY = null;
               playerAnimRef.current = 'walk';
-              petAnimRef.current = 'walk';
+              petAnimRef.current = isSprintingRef.current ? 'run' : 'walk';
 
               const len = Math.hypot(mx, my);
-              const walkSpeed = 56 * dt;
+              const walkSpeed = 105 * speedMultiplier * dt;
               const vx = (mx / len) * walkSpeed;
               const vy = (my / len) * walkSpeed;
 
-              // Solid Collision Check on X axis with sliding
               if (!isPositionBlocked(playerPosRef.current.x + vx, playerPosRef.current.y)) {
                 playerPosRef.current.x += vx;
               }
-              // Solid Collision Check on Y axis with sliding
               if (!isPositionBlocked(playerPosRef.current.x, playerPosRef.current.y + vy)) {
                 playerPosRef.current.y += vy;
               }
@@ -332,116 +736,210 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
           }
 
           // ==========================================
-          // 2. PET COMPANION FOLLOW (Lag & Catchup)
+          // 2. PET COMPANION FOLLOW
           // ==========================================
           const playerPos = playerPosRef.current;
           const petPos = petPosRef.current;
-
           const crumbs = breadcrumbsRef.current;
           const lastCrumb = crumbs[crumbs.length - 1];
-          if (!lastCrumb || Math.hypot(playerPos.x - lastCrumb.x, playerPos.y - lastCrumb.y) > 10) {
+
+          if (!lastCrumb || Math.hypot(playerPos.x - lastCrumb.x, playerPos.y - lastCrumb.y) > 12) {
             crumbs.push({ x: playerPos.x, y: playerPos.y });
-            if (crumbs.length > 20) crumbs.shift();
+            if (crumbs.length > 18) crumbs.shift();
           }
 
           const distToPlayer = Math.hypot(playerPos.x - petPos.x, playerPos.y - petPos.y);
-
-          if (distToPlayer > 75) {
+          if (distToPlayer > 85) {
             petAnimRef.current = 'run';
             const target = crumbs[0] || playerPos;
             const pdx = target.x - petPos.x;
             const pdy = target.y - petPos.y;
-            const pdist = Math.hypot(pdx, pdy);
-            petPos.x += (pdx / pdist) * 90 * dt;
-            petPos.y += (pdy / pdist) * 90 * dt;
-            petDirRef.current = pdx > 0 ? 'right' : 'left';
-          } else if (distToPlayer > 30) {
-            petAnimRef.current = 'walk';
+            const pdist = Math.max(1, Math.hypot(pdx, pdy));
+            petPos.x += (pdx / pdist) * 140 * dt;
+            petPos.y += (pdy / pdist) * 140 * dt;
+            petDirRef.current = Math.abs(pdx) > Math.abs(pdy) ? (pdx > 0 ? 'right' : 'left') : pdy > 0 ? 'down' : 'up';
+          } else if (distToPlayer > 28) {
+            petAnimRef.current = isSprintingRef.current ? 'run' : 'walk';
             const target = crumbs[0] || playerPos;
             const pdx = target.x - petPos.x;
             const pdy = target.y - petPos.y;
             const pdist = Math.hypot(pdx, pdy);
             if (pdist > 2) {
-              petPos.x += (pdx / pdist) * 44 * dt;
-              petPos.y += (pdy / pdist) * 44 * dt;
-              petDirRef.current = pdx > 0 ? 'right' : 'left';
+              petPos.x += (pdx / pdist) * 86 * speedMultiplier * dt;
+              petPos.y += (pdy / pdist) * 86 * speedMultiplier * dt;
+              petDirRef.current = Math.abs(pdx) > Math.abs(pdy) ? (pdx > 0 ? 'right' : 'left') : pdy > 0 ? 'down' : 'up';
             }
-          } else {
-            if (!isWalking) {
-              petAnimRef.current = currentUIMode === 'arrived' ? 'celebrate' : 'sit';
-            }
+          } else if (!isWalking) {
+            petAnimRef.current =
+              currentUIMode === 'arrived' || localWalk?.phase === 'arrived' ? 'celebrate' : 'sit';
           }
 
           // ==========================================
-          // 3. SPRITE TEXTURES & POSITIONS
+          // 3. UPDATE SPRITE TEXTURES & DEPTH ORDER
           // ==========================================
-          playerSprite.x = playerPos.x;
-          playerSprite.y = playerPos.y;
-          const newPlayerCanvas = PixelSpriteGenerator.renderFrame(
+          playerSprite.x = Math.round(playerPos.x);
+          playerSprite.y = Math.round(playerPos.y);
+          playerSprite.texture = getCachedPlayerTexture(
             charConfigRef.current,
             playerDirRef.current,
             playerAnimRef.current,
             playerFrameRef.current
           );
-          playerSprite.texture = Texture.from(newPlayerCanvas);
-          playerSprite.texture.source.scaleMode = 'nearest';
 
-          petSprite.x = petPos.x;
-          petSprite.y = petPos.y;
-          const newPetCanvas = PixelPetGenerator.renderPetFrame(
+          petSprite.x = Math.round(petPos.x);
+          petSprite.y = Math.round(petPos.y);
+          petSprite.texture = getCachedPetTexture(
             charConfigRef.current.petSpecies,
             petDirRef.current,
             petAnimRef.current,
             petFrameRef.current
           );
-          petSprite.texture = Texture.from(newPetCanvas);
-          petSprite.texture.source.scaleMode = 'nearest';
 
-          // ==========================================
-          // 4. DRAW ROUTE PATH & PAW PRINTS
-          // ==========================================
-          pathGraphics.clear();
-          const targetBlock = PIXEL_BUILDINGS.find(
-            (b) => b.id === useCampusStore.getState().selectedPlaceId
-          );
-          if (targetBlock) {
-            const destX = targetBlock.entranceTx * TILE_SIZE;
-            const destY = targetBlock.entranceTy * TILE_SIZE;
+          // Pet emotion bubble
+          emoteGraphics.clear();
+          if (petEmoteRef.current.timer > 0 && petEmoteRef.current.type) {
+            const ex = petPos.x;
+            const ey = petPos.y - 22;
 
-            // Route guideline from player to target
-            pathGraphics.beginPath();
-            pathGraphics.moveTo(playerPos.x, playerPos.y);
-            pathGraphics.lineTo(destX, destY);
-            pathGraphics.stroke({ width: 3, color: 0x5a4fe8, alpha: 0.6 });
+            emoteGraphics.roundRect(ex - 9, ey - 8, 18, 13, 4);
+            emoteGraphics.fill({ color: 0xfffdf9, alpha: 0.96 });
+            emoteGraphics.stroke({ width: 1.5, color: 0x1d2440 });
 
-            // Target entrance beacon circle
-            pathGraphics.circle(destX, destY, 8);
-            pathGraphics.fill({ color: 0x10b981, alpha: 0.8 });
-
-            // Cute paw prints along path
-            const count = 10;
-            for (let i = 1; i < count; i++) {
-              const rx = playerPos.x + (destX - playerPos.x) * (i / count);
-              const ry = playerPos.y + (destY - playerPos.y) * (i / count);
-              pathGraphics.circle(rx, ry, 2.5);
-              pathGraphics.fill({ color: 0xff4081, alpha: 0.85 });
+            if (petEmoteRef.current.type === 'heart') {
+              emoteGraphics.circle(ex - 2.5, ey - 2.5, 2.2);
+              emoteGraphics.circle(ex + 2.5, ey - 2.5, 2.2);
+              emoteGraphics.moveTo(ex - 4.7, ey - 1.5);
+              emoteGraphics.lineTo(ex, ey + 3);
+              emoteGraphics.lineTo(ex + 4.7, ey - 1.5);
+              emoteGraphics.fill({ color: 0xef4444 });
+            } else if (petEmoteRef.current.type === 'exclamation') {
+              emoteGraphics.rect(ex - 1, ey - 5.5, 2, 5);
+              emoteGraphics.circle(ex, ey + 1.5, 1.2);
+              emoteGraphics.fill({ color: 0x5a4fe8 });
             }
           }
 
           // ==========================================
-          // 5. CAMERA STRICTLY LOCKS ON CHARACTER!
+          // 4. BUILDING HIGHLIGHT & PAW-PRINT ROUTE
           // ==========================================
-          // "the cam should always follow the charecter"
-          cameraRef.current.x += (playerPos.x - cameraRef.current.x) * 0.15;
-          cameraRef.current.y += (playerPos.y - cameraRef.current.y) * 0.15;
+          highlightGraphics.clear();
+          const activeDestBuilding =
+            localWalk?.building ?? getPixelBuilding(storeState.selectedPlaceId);
 
-          const screenW = app.screen.width;
-          const screenH = app.screen.height;
-          const curZoom = cameraRef.current.zoom;
+          if (hoveredBuildingRef.current && hoveredBuildingRef.current.id !== activeDestBuilding?.id) {
+            const hb = hoveredBuildingRef.current;
+            highlightGraphics.roundRect(hb.x - 3, hb.y - 3, hb.w + 6, hb.h + 6, 8);
+            highlightGraphics.stroke({ width: 2.5, color: 0xfffdf9, alpha: 0.85 });
+          }
 
-          world.scale.set(curZoom);
-          world.x = screenW / 2 - cameraRef.current.x * curZoom;
-          world.y = screenH / 2 - cameraRef.current.y * curZoom;
+          if (activeDestBuilding) {
+            const pulse = 0.65 + 0.35 * Math.sin(now * 0.006);
+            highlightGraphics.roundRect(
+              activeDestBuilding.x - 4,
+              activeDestBuilding.y - 4,
+              activeDestBuilding.w + 8,
+              activeDestBuilding.h + 8,
+              10
+            );
+            highlightGraphics.fill({ color: 0x5a4fe8, alpha: 0.12 * pulse });
+            highlightGraphics.stroke({ width: 3, color: 0x5a4fe8, alpha: 0.9 });
+          }
+
+          pathGraphics.clear();
+          if (waypoints.length > 0 && activeDestBuilding) {
+            const curIdx = Math.min(waypointIdxRef.current, waypoints.length - 1);
+            const remainingPts = [
+              { x: playerPos.x, y: playerPos.y },
+              ...waypoints.slice(curIdx),
+            ];
+
+            // Soft road route line
+            pathGraphics.beginPath();
+            pathGraphics.moveTo(remainingPts[0].x, remainingPts[0].y);
+            for (let i = 1; i < remainingPts.length; i++) {
+              pathGraphics.lineTo(remainingPts[i].x, remainingPts[i].y);
+            }
+            pathGraphics.stroke({ width: 4, color: 0x5a4fe8, alpha: 0.45 });
+
+            // Paw-print dots along the yellow road
+            for (let i = 0; i < remainingPts.length - 1; i++) {
+              const p1 = remainingPts[i];
+              const p2 = remainingPts[i + 1];
+              const segDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+              const steps = Math.floor(segDist / 18);
+              for (let s = 1; s <= steps; s++) {
+                const rx = p1.x + (p2.x - p1.x) * (s / (steps + 1));
+                const ry = p1.y + (p2.y - p1.y) * (s / (steps + 1));
+                // Main paw pad
+                pathGraphics.circle(rx, ry, 3);
+                pathGraphics.fill({ color: 0x5a4fe8, alpha: 0.9 });
+                // Tiny toe beans
+                pathGraphics.circle(rx - 2.5, ry - 3, 1.3);
+                pathGraphics.circle(rx + 2.5, ry - 3, 1.3);
+                pathGraphics.fill({ color: 0xff8fb1, alpha: 0.95 });
+              }
+            }
+
+            // Pulsing entrance beacon
+            const finalDest = waypoints[waypoints.length - 1];
+            const ringR = 10 + 3 * Math.sin(now * 0.008);
+            pathGraphics.circle(finalDest.x, finalDest.y, ringR);
+            pathGraphics.fill({ color: 0x5a4fe8, alpha: 0.25 });
+            pathGraphics.circle(finalDest.x, finalDest.y, 7);
+            pathGraphics.fill({ color: 0x5a4fe8, alpha: 0.95 });
+            pathGraphics.circle(finalDest.x, finalDest.y, 3);
+            pathGraphics.fill({ color: 0xfffdf9, alpha: 1 });
+          }
+
+          // ==========================================
+          // 5. CAMERA FOLLOW / FLY-TO WITH FULL-BLEED COVER CLAMP (Case 003)
+          // ==========================================
+          const desiredCamX = cameraRef.current.targetX ?? playerPos.x;
+          const desiredCamY = cameraRef.current.targetY ?? playerPos.y;
+          cameraRef.current.x += (desiredCamX - cameraRef.current.x) * 0.14;
+          cameraRef.current.y += (desiredCamY - cameraRef.current.y) * 0.14;
+
+          const clamped = computeClampedWorldPosition(
+            app.screen.width,
+            app.screen.height,
+            cameraRef.current.x,
+            cameraRef.current.y,
+            cameraRef.current.zoom
+          );
+          cameraRef.current.zoom = clamped.effectiveZoom;
+          world.scale.set(clamped.effectiveZoom);
+          world.x = clamped.x;
+          world.y = clamped.y;
+
+          // ==========================================
+          // 6. THROTTLED HUD SYNC (<= 2 Hz)
+          // ==========================================
+          if (now - lastHudSync > 500) {
+            lastHudSync = now;
+
+            // Sync global walk progress bar when walking a global route
+            if (isGlobalWalk && storeState.activeRoute && activeRouteTotalPxRef.current > 0) {
+              const ratio = Math.min(1, walkedPxRef.current / activeRouteTotalPxRef.current);
+              const distM = ratio * storeState.activeRoute.totalDistanceM;
+              const nearestId = storeState.currentBlockId;
+              syncWalkProgress(distM, nearestId);
+            }
+
+            // Detect nearest building entrance for subtle area badge & [E] inspect
+            let closest: PixelBuildingDef | null = null;
+            let closestDist = Infinity;
+            for (const b of PIXEL_BUILDINGS) {
+              const d = Math.hypot(playerPos.x - b.entranceX, playerPos.y - b.entranceY);
+              if (d < closestDist) {
+                closestDist = d;
+                closest = b;
+              }
+            }
+            if (closest && closestDist < 180) {
+              setCurrentAreaName(closest.name.toUpperCase());
+            }
+            setNearbyBuilding(closest && closestDist < 42 ? closest : null);
+          }
         });
       } catch (err) {
         console.error('Failed to initialize Pixi Canvas:', err);
@@ -449,17 +947,49 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
     })();
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        document.activeElement &&
+        (document.activeElement.tagName === 'INPUT' ||
+          document.activeElement.tagName === 'TEXTAREA')
+      ) {
+        return;
+      }
       keysPressedRef.current[e.code] = true;
+      if (e.key === 'Shift' || e.code === 'KeyB') {
+        isSprintingRef.current = true;
+        setIsSprinting(true);
+      }
+      if (e.code === 'KeyE' && nearbyBuildingRef.current) {
+        handleSelectMapBuilding(nearbyBuildingRef.current);
+      }
     };
     const onKeyUp = (e: KeyboardEvent) => {
       keysPressedRef.current[e.code] = false;
+      if (e.key === 'Shift' || e.code === 'KeyB') {
+        isSprintingRef.current = false;
+        setIsSprinting(false);
+      }
     };
+
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
 
     return () => {
       isCancelled = true;
       if (resizeObserver) resizeObserver.disconnect();
+      if (wheelHandler && app.canvas) {
+        app.canvas.removeEventListener('wheel', wheelHandler);
+      }
+      if (canvasPointerDown && app.canvas) {
+        app.canvas.removeEventListener('pointerdown', canvasPointerDown);
+      }
+      if (canvasPointerMove && app.canvas) {
+        app.canvas.removeEventListener('pointermove', canvasPointerMove);
+      }
+      if (canvasPointerUp && app.canvas) {
+        app.canvas.removeEventListener('pointerup', canvasPointerUp);
+        app.canvas.removeEventListener('pointercancel', canvasPointerUp);
+      }
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       if (appRef.current) {
@@ -467,13 +997,20 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
           if (appRef.current.renderer) {
             appRef.current.destroy(true, { children: true });
           }
-        } catch (e) {
+        } catch {
           // ignore
         }
         appRef.current = null;
       }
     };
-  }, [selectDestination, triggerArrival, syncWalkProgress]);
+  }, [
+    handleSelectMapBuilding,
+    triggerArrival,
+    syncWalkProgress,
+    getCachedPlayerTexture,
+    getCachedPetTexture,
+    triggerPetEmote,
+  ]);
 
   const handleVirtualDpad = useCallback((dir: PixelDirection, pressed: boolean) => {
     const keyMap: Record<PixelDirection, string> = {
@@ -486,144 +1023,283 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
   }, []);
 
   const changeZoom = (delta: number) => {
-    const newZ = Math.min(3.8, Math.max(1.4, cameraRef.current.zoom + delta));
-    cameraRef.current.zoom = newZ;
-    setZoomLevel(newZ);
+    // Case 003: Clamp zoom >= cover-fit minimum so empty background never shows
+    const screenW = appRef.current?.screen.width ?? window.innerWidth;
+    const screenH = appRef.current?.screen.height ?? window.innerHeight;
+    const minZoom = computeMinCoverZoom(screenW, screenH);
+    cameraRef.current.zoom = Math.min(
+      MAX_MAP_ZOOM,
+      Math.max(minZoom, cameraRef.current.zoom + delta)
+    );
   };
 
   const centerOnPlayer = () => {
-    cameraRef.current.x = playerPosRef.current.x;
-    cameraRef.current.y = playerPosRef.current.y;
+    cameraRef.current.targetX = null;
+    cameraRef.current.targetY = null;
   };
 
-  return (
-    <div className="relative w-full h-full overflow-hidden select-none bg-[#80CE78]">
-      {/* Pixi Canvas Mount Target */}
-      <div ref={containerRef} className="absolute inset-0 w-full h-full" />
+  const showDpad = uiMode === 'explore' && activeSheet === 'none' && !local2DWalk;
 
-      {/* Retro Pixel Floating Action Badges */}
-      <div className="absolute top-16 left-4 z-20 flex flex-col gap-2">
-        <div className="bg-[#1D2440]/90 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/20 shadow-lg flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-[#10B981] animate-ping" />
-          <span className="text-white text-xs font-bold tracking-wide">
-            2D Pokémon Campus
-          </span>
-          <span className="text-xs text-white/60">
-            {currentBlockId || 'GATE'}
+  const dpadPointerProps = (dir: PixelDirection) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      handleVirtualDpad(dir, true);
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      handleVirtualDpad(dir, false);
+    },
+    onPointerCancel: () => handleVirtualDpad(dir, false),
+  });
+
+  return (
+    <div className="relative w-full h-full overflow-hidden select-none bg-[#2B7A3B]">
+      {/* Pixi Canvas Mount Target (touch-none ensures native mobile pan & 2-finger pinch-to-zoom) */}
+      <div ref={containerRef} className="absolute inset-0 w-full h-full touch-none" />
+
+      {/* Top-Left Sector & Companion Status Pills (Soft Diorama flat surfaces, zero blur, safe-area aware) */}
+      <div className="pointer-events-none absolute top-[calc(4rem+env(safe-area-inset-top,0px))] left-[max(0.75rem,env(safe-area-inset-left,0px))] z-20 flex flex-col gap-1.5 sm:gap-2 max-w-[calc(100vw-5.5rem)]">
+        <div className="pointer-events-auto inline-flex items-center gap-2 self-start rounded-full bg-[#FFFDF9] px-3 py-1.5 border border-[#1D2440]/10 shadow-pill">
+          <span className="h-2 w-2 shrink-0 rounded-full bg-[#16A34A]" />
+          <span className="truncate font-display text-xs font-semibold text-[#1D2440] tracking-wide">
+            {currentAreaName}
           </span>
         </div>
 
-        <div className="bg-white/95 backdrop-blur-md px-3 py-1 rounded-full border border-purple-200 shadow-sm flex items-center gap-1.5 self-start">
-          <span className="text-xs">🐾</span>
-          <span className="text-xs font-bold text-[#1D2440]">
+        <button
+          type="button"
+          onClick={() => triggerPetEmote('heart')}
+          className="pointer-events-auto inline-flex min-h-[34px] items-center gap-1.5 self-start rounded-full bg-[#FFFDF9] px-3 py-1 border border-[#1D2440]/10 shadow-pill hover:bg-[#F2F1FE] active:scale-95 transition-transform"
+        >
+          <PawPrint className="h-3.5 w-3.5 shrink-0 text-[#5A4FE8]" />
+          <span className="truncate text-xs font-bold text-[#1D2440]">
             {profile.petName || 'Mochi'}
           </span>
-          <span className="text-[10px] text-purple-600 font-medium">Following</span>
-        </div>
+          <span className="hidden xs:inline sm:inline text-[11px] font-medium text-[#5B6384]">
+            Following
+          </span>
+        </button>
       </div>
 
-      {/* Floating Controls Right Bar (Studio, Zoom, Center) */}
-      <div className="absolute top-16 right-4 z-20 flex flex-col gap-2">
+      {/* Top-Right Map & Character Controls (44x44 touch targets, flat Soft Diorama, safe-area aware) */}
+      <div className="absolute top-[calc(4rem+env(safe-area-inset-top,0px))] right-[max(0.75rem,env(safe-area-inset-right,0px))] z-20 flex flex-col gap-1.5 sm:gap-2">
         <button
+          type="button"
           onClick={onOpenStudio}
-          title="Open Pixel Character Studio"
-          className="w-10 h-10 rounded-2xl bg-white shadow-md border border-purple-100 flex items-center justify-center text-[#5A4FE8] hover:bg-purple-50 active:scale-95 transition-transform"
+          title="Character & Pet Studio"
+          aria-label="Open Character & Pet Studio"
+          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#5A4FE8] text-white shadow-pill hover:bg-[#483DD4] active:scale-95 transition-transform"
         >
-          <Sparkles className="w-5 h-5" />
+          <Sparkles className="h-5 w-5" />
         </button>
 
         <button
-          onClick={() => changeZoom(0.3)}
+          type="button"
+          onClick={() => changeZoom(0.25)}
           title="Zoom In"
-          className="w-10 h-10 rounded-2xl bg-white shadow-md border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-50 active:scale-95 transition-transform"
+          aria-label="Zoom In"
+          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FFFDF9] text-[#1D2440] border border-[#1D2440]/10 shadow-pill hover:bg-[#F2F1FE] active:scale-95 transition-transform"
         >
-          <ZoomIn className="w-5 h-5" />
+          <ZoomIn className="h-5 w-5" />
         </button>
 
         <button
-          onClick={() => changeZoom(-0.3)}
+          type="button"
+          onClick={() => changeZoom(-0.25)}
           title="Zoom Out"
-          className="w-10 h-10 rounded-2xl bg-white shadow-md border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-50 active:scale-95 transition-transform"
+          aria-label="Zoom Out"
+          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FFFDF9] text-[#1D2440] border border-[#1D2440]/10 shadow-pill hover:bg-[#F2F1FE] active:scale-95 transition-transform"
         >
-          <ZoomOut className="w-5 h-5" />
+          <ZoomOut className="h-5 w-5" />
         </button>
 
         <button
+          type="button"
           onClick={centerOnPlayer}
-          title="Center on Player"
-          className="w-10 h-10 rounded-2xl bg-white shadow-md border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-50 active:scale-95 transition-transform"
+          title="Center on Character"
+          aria-label="Center on Character"
+          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FFFDF9] text-[#5A4FE8] border border-[#1D2440]/10 shadow-pill hover:bg-[#F2F1FE] active:scale-95 transition-transform"
         >
-          <Compass className="w-5 h-5 text-indigo-600" />
+          <Compass className="h-5 w-5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            isSprintingRef.current = !isSprintingRef.current;
+            setIsSprinting(isSprintingRef.current);
+          }}
+          title="Toggle Run Speed (Shift)"
+          aria-label="Toggle Run Speed"
+          className={`flex h-11 w-11 items-center justify-center rounded-2xl border shadow-pill active:scale-95 transition-all ${
+            isSprinting
+              ? 'bg-[#5A4FE8] text-white border-[#5A4FE8]'
+              : 'bg-[#FFFDF9] text-[#1D2440] border-[#1D2440]/10 hover:bg-[#F2F1FE]'
+          }`}
+        >
+          <Zap className="h-5 w-5" />
         </button>
       </div>
 
-      {/* Mobile Retro Virtual D-Pad */}
-      <div className="absolute bottom-24 left-4 z-20 pointer-events-auto sm:opacity-90">
-        <div className="relative w-28 h-28 bg-[#1D2440]/30 backdrop-blur-sm rounded-full p-1.5 shadow-lg border border-white/20">
+      {/* Nearby Entrance Quick Prompt */}
+      {nearbyBuilding && !local2DWalk && uiMode === 'explore' && activeSheet === 'none' && (
+        <div className="pointer-events-none absolute top-[calc(8.5rem+env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 z-20 max-w-[calc(100vw-7.5rem)]">
           <button
-            onTouchStart={() => handleVirtualDpad('up', true)}
-            onTouchEnd={() => handleVirtualDpad('up', false)}
-            onMouseDown={() => handleVirtualDpad('up', true)}
-            onMouseUp={() => handleVirtualDpad('up', false)}
-            className="absolute top-1 left-9 w-10 h-8 bg-white/95 active:bg-purple-200 rounded-t-lg shadow flex items-center justify-center text-[#1D2440] font-bold text-xs"
+            type="button"
+            onClick={() => handleSelectMapBuilding(nearbyBuilding)}
+            className="pointer-events-auto inline-flex min-h-[38px] items-center gap-2 rounded-full bg-[#FFFDF9] px-3.5 py-1.5 border border-[#1D2440]/10 shadow-pill hover:bg-[#F2F1FE] active:scale-95 transition-transform"
           >
-            ▲
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#5A4FE8]" />
+            <span className="truncate font-display text-xs font-semibold text-[#1D2440]">
+              {nearbyBuilding.name}
+            </span>
+            <span className="shrink-0 rounded-full bg-[#5A4FE8] px-2 py-0.5 text-[10px] font-bold text-white">
+              Go
+            </span>
           </button>
-          <button
-            onTouchStart={() => handleVirtualDpad('down', true)}
-            onTouchEnd={() => handleVirtualDpad('down', false)}
-            onMouseDown={() => handleVirtualDpad('down', true)}
-            onMouseUp={() => handleVirtualDpad('down', false)}
-            className="absolute bottom-1 left-9 w-10 h-8 bg-white/95 active:bg-purple-200 rounded-b-lg shadow flex items-center justify-center text-[#1D2440] font-bold text-xs"
-          >
-            ▼
-          </button>
-          <button
-            onTouchStart={() => handleVirtualDpad('left', true)}
-            onTouchEnd={() => handleVirtualDpad('left', false)}
-            onMouseDown={() => handleVirtualDpad('left', true)}
-            onMouseUp={() => handleVirtualDpad('left', false)}
-            className="absolute top-9 left-1 w-8 h-10 bg-white/95 active:bg-purple-200 rounded-l-lg shadow flex items-center justify-center text-[#1D2440] font-bold text-xs"
-          >
-            ◀
-          </button>
-          <button
-            onTouchStart={() => handleVirtualDpad('right', true)}
-            onTouchEnd={() => handleVirtualDpad('right', false)}
-            onMouseDown={() => handleVirtualDpad('right', true)}
-            onMouseUp={() => handleVirtualDpad('right', false)}
-            className="absolute top-9 right-1 w-8 h-10 bg-white/95 active:bg-purple-200 rounded-r-lg shadow flex items-center justify-center text-[#1D2440] font-bold text-xs"
-          >
-            ▶
-          </button>
-          <div className="absolute top-9 left-9 w-10 h-10 bg-white rounded-md shadow-inner flex items-center justify-center">
-            <Footprints className="w-4 h-4 text-purple-600 opacity-60" />
+        </div>
+      )}
+
+      {/* Virtual D-Pad (auto-hides during sheets/walk cards so it never overlaps mobile HUDs) */}
+      {showDpad && (
+        <div className="pointer-events-auto fixed bottom-[calc(10.75rem+env(safe-area-inset-bottom,0px))] left-[max(0.75rem,env(safe-area-inset-left,0px))] md:bottom-6 md:left-5 z-20 touch-none">
+          <div className="relative h-28 w-28 rounded-full bg-[#FFFDF9] border border-[#1D2440]/10 shadow-pill p-1.5 touch-none">
+            <button
+              type="button"
+              aria-label="Walk North"
+              {...dpadPointerProps('up')}
+              className="absolute top-1 left-9 flex h-9 w-10 items-center justify-center rounded-t-xl bg-[#F7F4EC] text-[#1D2440] touch-none active:bg-[#E4E1FD] active:text-[#5A4FE8]"
+            >
+              <ChevronUp className="h-4 w-4 stroke-[2.5]" />
+            </button>
+            <button
+              type="button"
+              aria-label="Walk South"
+              {...dpadPointerProps('down')}
+              className="absolute bottom-1 left-9 flex h-9 w-10 items-center justify-center rounded-b-xl bg-[#F7F4EC] text-[#1D2440] touch-none active:bg-[#E4E1FD] active:text-[#5A4FE8]"
+            >
+              <ChevronDown className="h-4 w-4 stroke-[2.5]" />
+            </button>
+            <button
+              type="button"
+              aria-label="Walk West"
+              {...dpadPointerProps('left')}
+              className="absolute top-9 left-1 flex h-10 w-9 items-center justify-center rounded-l-xl bg-[#F7F4EC] text-[#1D2440] touch-none active:bg-[#E4E1FD] active:text-[#5A4FE8]"
+            >
+              <ChevronLeft className="h-4 w-4 stroke-[2.5]" />
+            </button>
+            <button
+              type="button"
+              aria-label="Walk East"
+              {...dpadPointerProps('right')}
+              className="absolute top-9 right-1 flex h-10 w-9 items-center justify-center rounded-r-xl bg-[#F7F4EC] text-[#1D2440] touch-none active:bg-[#E4E1FD] active:text-[#5A4FE8]"
+            >
+              <ChevronRight className="h-4 w-4 stroke-[2.5]" />
+            </button>
+            <div className="pointer-events-none absolute top-9 left-9 flex h-10 w-10 items-center justify-center rounded-lg bg-[#FFFDF9]">
+              <Footprints className="h-4 w-4 text-[#5A4FE8]" />
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Quick Campus Destinations Tray (All blocks mapped!) */}
-      <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 bg-[#1D2440]/85 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/20 shadow-xl overflow-x-auto max-w-[92vw]">
-        {PIXEL_BUILDINGS.map((b) => {
-          const isSelected = selectedPlaceId === b.id;
-          return (
-            <button
-              key={b.id}
-              onClick={() => {
-                selectDestination(b.id);
-              }}
-              className={`px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1 ${
-                isSelected
-                  ? 'bg-[#5A4FE8] text-white shadow-sm scale-105'
-                  : 'text-white/80 hover:bg-white/10 active:scale-95'
-              }`}
-            >
-              <span>{b.icon}</span>
-              <span>{b.id}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Local 2D Destination / Walk / Arrival Card (for 2D-only map buildings like Cricket, Football, Parking, Canteen, Basketball) */}
+      {local2DWalk && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto flex w-full max-w-[430px] flex-col justify-end px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
+          {local2DWalk.phase === 'preview' && (
+            <div className="pointer-events-auto rounded-[28px] bg-[#FFFDF9] p-5 border border-[#1D2440]/10 shadow-sheet">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold text-[#1D2440]"
+                    style={{ backgroundColor: local2DWalk.building.color }}
+                  >
+                    <MapPin className="h-3 w-3" />
+                    {local2DWalk.building.category}
+                  </span>
+                  <h2 className="mt-1.5 font-display text-xl font-semibold text-[#1D2440]">
+                    {local2DWalk.building.name}
+                  </h2>
+                  <p className="mt-0.5 text-sm text-[#5B6384]">
+                    {local2DWalk.route.distanceM} m · ~{local2DWalk.route.estimatedMinutes} min walk
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={stopLocal2DWalk}
+                  aria-label="Close destination card"
+                  className="flex h-11 w-11 items-center justify-center rounded-full bg-[#F7F4EC] text-[#1D2440] hover:bg-[#E4E1FD]"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <div className="mt-4 flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={stopLocal2DWalk}
+                  className="min-h-[44px] flex-1 rounded-2xl bg-[#F7F4EC] font-sans text-sm font-bold text-[#1D2440] hover:bg-[#E4E1FD]"
+                >
+                  Back
+                </button>
+                <button
+                  type="button"
+                  onClick={startLocal2DWalk}
+                  className="min-h-[44px] flex-[1.6] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#5A4FE8] font-sans text-sm font-bold text-white hover:bg-[#483DD4] active:scale-[0.98]"
+                >
+                  <Navigation className="h-4 w-4" />
+                  <span>Let&apos;s Go</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {local2DWalk.phase === 'walk' && (
+            <div className="pointer-events-auto rounded-[28px] bg-[#FFFDF9] p-4 border border-[#1D2440]/10 shadow-sheet">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="truncate font-display text-base font-semibold text-[#1D2440]">
+                    Walking to {local2DWalk.building.name}
+                  </div>
+                  <div className="text-xs font-medium text-[#5B6384]">
+                    {local2DWalk.route.distanceM} m · ~{local2DWalk.route.estimatedMinutes} min · est.{' '}
+                    {Math.max(10, Math.round(local2DWalk.route.distanceM / 0.74))} steps
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={stopLocal2DWalk}
+                  className="min-h-[44px] inline-flex items-center gap-1.5 rounded-2xl bg-[#FFEBEB] px-4 font-sans text-xs font-bold text-[#9E2222]"
+                >
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                  <span>Stop</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {local2DWalk.phase === 'arrived' && (
+            <div className="pointer-events-auto rounded-[28px] bg-[#FFFDF9] p-5 text-center border border-[#1D2440]/10 shadow-sheet">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#E8F8EE] text-[#18633A]">
+                <PartyPopper className="h-6 w-6" />
+              </div>
+              <h2 className="mt-3 font-display text-2xl font-semibold text-[#1D2440]">
+                You made it to {local2DWalk.building.shortLabel}!
+              </h2>
+              <p className="mt-1 text-sm text-[#5B6384]">
+                {profile.petName || 'Mochi'} walked {local2DWalk.route.distanceM} m right beside you.
+              </p>
+              <button
+                type="button"
+                onClick={stopLocal2DWalk}
+                className="mt-4 min-h-[44px] w-full rounded-2xl bg-[#5A4FE8] font-sans text-sm font-bold text-white hover:bg-[#483DD4]"
+              >
+                Done
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

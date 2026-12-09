@@ -20,6 +20,7 @@ import { HeroLandmarkProp } from './HeroLandmarkProp';
 import { InstancedPawTrail } from './InstancedPawTrail';
 import { InstancedTrees } from './InstancedTrees';
 import { LeafParticlesAndTrails } from './LeafParticlesAndTrails';
+import { CampusLivingDetails } from './CampusLivingDetails';
 import { getTerrainElevation } from './terrainElevation';
 
 /**
@@ -54,11 +55,9 @@ const ChooseYourStylePedestal: React.FC<{ visible: boolean }> = ({ visible }) =>
       {/* Raised Sleek White Studio Podium Platform */}
       <mesh position={[0, 0.1, 0]} receiveShadow castShadow>
         <cylinderGeometry args={[4.2, 4.4, 0.2, 64]} />
-        <meshPhysicalMaterial
+        <meshStandardMaterial
           color="#FFFFFF"
-          roughness={0.35}
-          clearcoat={0.3}
-          clearcoatRoughness={0.2}
+          roughness={0.45}
         />
       </mesh>
 
@@ -171,7 +170,8 @@ const CampusWalkwayMesh: React.FC = () => {
           const my = (y1 + y2) * 0.5;
 
           const elevDiff = y2 - y1;
-          const pitch = (y1 > 0.02 || y2 > 0.02) && subLen > 0.1 ? -Math.atan2(elevDiff, subLen) : 0;
+          const rawPitch = (y1 > 0.02 || y2 > 0.02) && subLen > 0.1 ? -Math.atan2(elevDiff, subLen) : 0;
+          const pitch = Math.max(-0.05, Math.min(0.05, rawPitch));
           const angle = Math.atan2(b.x - a.x, b.z - a.z);
 
           out.push({
@@ -190,25 +190,24 @@ const CampusWalkwayMesh: React.FC = () => {
   }, []);
 
   return (
-    <group position={[0, 0.04, 0]}>
+    <group position={[0, 0.05, 0]}>
       {segments.map((seg) => (
         <group
           key={seg.id}
           position={[seg.midX, seg.midY, seg.midZ]}
           rotation={[seg.pitch, seg.angle, 0]}
         >
-          {/* Raised Stone Curb (Dark Plum/Terracotta) */}
-          <mesh position={[0, -0.01, 0]} receiveShadow>
-            <boxGeometry args={[4.6, 0.12, seg.len + 2.2]} />
-            <meshStandardMaterial color="#382046" roughness={0.85} />
+          {/* Distinct Warm Stone Curb (Rich, defined path border with great contrast) */}
+          <mesh position={[0, -0.01, 0]}>
+            <boxGeometry args={[3.6, 0.07, seg.len + 0.6]} />
+            <meshStandardMaterial color="#B89368" roughness={0.88} />
           </mesh>
-          {/* Pedestrian Pavement (Warm Polished Sandstone) */}
-          <mesh position={[0, 0.03, 0]} receiveShadow>
-            <boxGeometry args={[3.8, 0.12, seg.len + 1.8]} />
-            <meshPhysicalMaterial
-              color="#EFE6D5"
-              roughness={0.65}
-              clearcoat={0.15}
+          {/* Pedestrian Cobblestone Pavement (Warm Golden Sandstone, clear readable structure!) */}
+          <mesh position={[0, 0.03, 0]}>
+            <boxGeometry args={[3.2, 0.08, seg.len + 0.5]} />
+            <meshStandardMaterial
+              color="#EAD5B2"
+              roughness={0.8}
             />
           </mesh>
         </group>
@@ -224,33 +223,32 @@ const CampusWalkwayMesh: React.FC = () => {
         );
         return (
           <group key={`plaza-${place.id}`} position={[0, plazaY, 0]}>
+            {/* Plaza Outer Curb (Warm Natural Stone) */}
             <mesh
               rotation={[-Math.PI / 2, 0, 0]}
-              position={[place.entranceVisualPos.x, 0.03, place.entranceVisualPos.z]}
-              receiveShadow
+              position={[place.entranceVisualPos.x, 0.02, place.entranceVisualPos.z]}
             >
-              <circleGeometry args={[4.4, 24]} />
-              <meshStandardMaterial color="#382046" roughness={0.85} />
+              <circleGeometry args={[3.6, 24]} />
+              <meshStandardMaterial color="#B89368" roughness={0.88} />
             </mesh>
+            {/* Plaza Paving (Warm Golden Sandstone) */}
             <mesh
               rotation={[-Math.PI / 2, 0, 0]}
-              position={[place.entranceVisualPos.x, 0.06, place.entranceVisualPos.z]}
-              receiveShadow
+              position={[place.entranceVisualPos.x, 0.04, place.entranceVisualPos.z]}
             >
-              <circleGeometry args={[3.8, 24]} />
-              <meshPhysicalMaterial color="#EFE6D5" roughness={0.65} clearcoat={0.15} />
+              <circleGeometry args={[3.2, 24]} />
+              <meshStandardMaterial color="#EAD5B2" roughness={0.8} />
             </mesh>
             {apronLen > 0.5 && (
               <mesh
                 position={[
                   place.entranceVisualPos.x,
-                  0.05,
+                  0.03,
                   place.visualPos.z + place.footprintSize.depth * 0.5 + apronLen * 0.5,
                 ]}
-                receiveShadow
               >
-                <boxGeometry args={[3.6, 0.1, apronLen + 1.5]} />
-                <meshPhysicalMaterial color="#EFE6D5" roughness={0.65} clearcoat={0.15} />
+                <boxGeometry args={[3.2, 0.08, apronLen + 0.4]} />
+                <meshStandardMaterial color="#EAD5B2" roughness={0.8} />
               </mesh>
             )}
           </group>
@@ -447,10 +445,10 @@ const WorldSimulationAndCamera: React.FC = () => {
         );
       }
     } else if (uiMode === 'walk') {
-      // Over-the-Shoulder Walk Chase Camera
-      const chaseDist = 22.5;
-      const chaseHeight = 14.5;
-      const rightOffset = 4.8;
+      // Over-the-Shoulder Walk Chase Camera (Brought in closer and hero-focused)
+      const chaseDist = 13.5;
+      const chaseHeight = 8.5;
+      const rightOffset = 2.8;
       const sinH = Math.sin(worldMotionRef.charHeading);
       const cosH = Math.cos(worldMotionRef.charHeading);
 
@@ -458,19 +456,19 @@ const WorldSimulationAndCamera: React.FC = () => {
       const camZ = worldMotionRef.charZ - cosH * chaseDist - sinH * rightOffset;
       camera.position.lerp(new THREE.Vector3(camX, chaseHeight, camZ), 0.085);
 
-      const lookAheadX = worldMotionRef.charX + sinH * 9.5 + cosH * 0.8;
-      const lookAheadZ = worldMotionRef.charZ + cosH * 9.5 - sinH * 0.8;
+      const lookAheadX = worldMotionRef.charX + sinH * 5.5 + cosH * 0.6;
+      const lookAheadZ = worldMotionRef.charZ + cosH * 5.5 - sinH * 0.6;
       worldMotionRef.cameraTargetX += (lookAheadX - worldMotionRef.cameraTargetX) * 0.12;
       worldMotionRef.cameraTargetZ += (lookAheadZ - worldMotionRef.cameraTargetZ) * 0.12;
-      camera.lookAt(worldMotionRef.cameraTargetX, 2.8, worldMotionRef.cameraTargetZ);
+      camera.lookAt(worldMotionRef.cameraTargetX, 2.0, worldMotionRef.cameraTargetZ);
     } else {
-      // Explore / Fly-to Diorama Mode
+      // Explore / Fly-to Diorama Mode (Brought 2.5x closer with tight framing!)
       const focusId = selectedPlaceId ?? currentBlockId;
       const focusPlace = PLACES_BY_ID[focusId];
       if (focusPlace) {
-        const zBias = selectedPlaceId ? 8 : 5;
-        const targetX = focusPlace.visualPos.x + 1.0;
-        const targetZ = focusPlace.entranceVisualPos.z + zBias - 3;
+        const zBias = selectedPlaceId ? 5 : 3;
+        const targetX = focusPlace.visualPos.x;
+        const targetZ = focusPlace.entranceVisualPos.z + zBias;
 
         worldMotionRef.cameraTargetX += (targetX - worldMotionRef.cameraTargetX) * 0.09;
         worldMotionRef.cameraTargetZ += (targetZ - worldMotionRef.cameraTargetZ) * 0.09;
@@ -478,15 +476,15 @@ const WorldSimulationAndCamera: React.FC = () => {
         if (controlsRef.current) {
           controlsRef.current.target.set(
             worldMotionRef.cameraTargetX,
-            2.2,
+            1.8,
             worldMotionRef.cameraTargetZ
           );
           controlsRef.current.update();
         }
 
         if (performance.now() < cameraFlyUntilRef.current) {
-          const desiredCam = new THREE.Vector3(targetX + 14, 34, targetZ + 30);
-          camera.position.lerp(desiredCam, 0.075);
+          const desiredCam = new THREE.Vector3(targetX + 8.5, 14.5, targetZ + 15.5);
+          camera.position.lerp(desiredCam, 0.085);
         }
       }
     }
@@ -501,10 +499,10 @@ const WorldSimulationAndCamera: React.FC = () => {
       rotateSpeed={1.35}
       panSpeed={1.8}
       zoomSpeed={1.5}
-      minDistance={16}
-      maxDistance={155}
-      minPolarAngle={Math.PI / 6.0}
-      maxPolarAngle={Math.PI / 2.7}
+      minDistance={8}
+      maxDistance={48}
+      minPolarAngle={Math.PI / 4.8}
+      maxPolarAngle={Math.PI / 2.75}
       touches={{
         ONE: THREE.TOUCH.ROTATE,
         TWO: THREE.TOUCH.DOLLY_PAN,
@@ -530,7 +528,9 @@ const CampusBuilding: React.FC<{
 }> = ({ place, isSelected, isCurrent, onSelect }) => {
   const groupRef = useRef<THREE.Group>(null);
   const ringRef = useRef<THREE.Mesh>(null);
-  const { width, depth, height } = place.footprintSize;
+  const { width, depth } = place.footprintSize;
+  // Scaled height so buildings clearly tower over trees!
+  const height = Math.max(7.8, place.footprintSize.height * 1.25);
   const halfD = depth * 0.5;
   const halfW = width * 0.5;
 
@@ -581,248 +581,211 @@ const CampusBuilding: React.FC<{
         </mesh>
       )}
 
-      {/* Building Base Plinth (Dark Plum Stone) */}
+      {/* Building Base Plinth (Clean Stone Trim) */}
       <RoundedBox
-        args={[width + 0.8, 0.75, depth + 0.8]}
-        position={[0, 0.38, 0]}
-        radius={0.28}
-        smoothness={4}
-        castShadow
-        receiveShadow
+        args={[width + 0.6, 0.6, depth + 0.6]}
+        position={[0, 0.3, 0]}
+        radius={0.2}
+        smoothness={2}
       >
-        <meshPhysicalMaterial color="#261633" roughness={0.78} clearcoat={0.12} />
+        <meshStandardMaterial color="#2E1D3A" roughness={0.85} />
       </RoundedBox>
 
-      {/* Main Porcelain/Stucco Body */}
+      {/* Main Building Stucco Body (Optimized Standard Material) */}
       <RoundedBox
         args={[width, height, depth]}
-        position={[0, height * 0.5 + 0.35, 0]}
-        radius={0.75}
-        smoothness={5}
-        castShadow
-        receiveShadow
+        position={[0, height * 0.5 + 0.3, 0]}
+        radius={0.5}
+        smoothness={3}
       >
-        <meshPhysicalMaterial
-          color={isSelected ? '#FFFFFF' : '#FFFBF2'}
-          emissive="#FFEAD0"
-          emissiveIntensity={0.06}
-          roughness={0.52}
-          clearcoat={0.25}
-          clearcoatRoughness={0.4}
+        <meshStandardMaterial
+          color={isSelected ? '#FFFFFF' : '#FFFBF4'}
+          roughness={0.7}
         />
       </RoundedBox>
 
-      {/* Corner Architectural Pilasters (Lacoste Clean Bevel Finish) */}
-      {[-halfW + 0.28, halfW - 0.28].map((cx, i) =>
-        [-halfD + 0.28, halfD - 0.28].map((cz, j) => (
-          <RoundedBox
-            key={`pillar-${i}-${j}`}
-            args={[0.65, height + 0.15, 0.65]}
-            position={[cx, height * 0.5 + 0.35, cz]}
-            radius={0.16}
-            smoothness={3}
-            castShadow
-          >
-            <meshPhysicalMaterial color="#EAE0D0" roughness={0.6} clearcoat={0.18} />
-          </RoundedBox>
-        ))
-      )}
-
-      {/* Decorative Mid-Story Cornice Trim */}
+      {/* Upper Parapet Trim */}
       <RoundedBox
-        args={[width + 0.35, 0.28, depth + 0.35]}
-        position={[0, height * 0.52, 0]}
-        radius={0.1}
+        args={[width + 0.4, 0.35, depth + 0.4]}
+        position={[0, height + 0.18, 0]}
+        radius={0.12}
+        smoothness={2}
       >
-        <meshStandardMaterial color="#EAE0D0" roughness={0.65} />
+        <meshStandardMaterial color="#EDE5D8" roughness={0.75} />
       </RoundedBox>
 
-      {/* Upper Parapet Fascia */}
-      <RoundedBox
-        args={[width + 0.65, 0.45, depth + 0.65]}
-        position={[0, height + 0.2, 0]}
-        radius={0.18}
-      >
-        <meshPhysicalMaterial color="#FFFFFF" roughness={0.45} clearcoat={0.25} />
-      </RoundedBox>
-
-      {/* Roof Cap with Saturated Lacoste / Bruno Simon Hue */}
-      <RoundedBox
-        args={[width + 1.25, 1.55, depth + 1.25]}
-        position={[0, height + 0.92, 0]}
-        radius={0.65}
-        smoothness={5}
-        castShadow
-        receiveShadow
-      >
-        <meshPhysicalMaterial
-          color={place.roofColor}
-          emissive={place.roofColor}
-          emissiveIntensity={0.14}
-          roughness={0.42}
-          clearcoat={0.35}
-          clearcoatRoughness={0.3}
-        />
-      </RoundedBox>
-
-      {/* Rooftop Utility Accents (HVAC Chiller & Communication Mast with Blinking Beacon) */}
-      <group position={[width * 0.22, height + 1.7, -depth * 0.2]}>
-        {/* AC Chiller Unit */}
-        <RoundedBox args={[2.2, 1.2, 1.8]} radius={0.15} castShadow>
-          <meshPhysicalMaterial color="#CBD5E1" roughness={0.4} clearcoat={0.2} />
-        </RoundedBox>
-        {/* Fan Grill */}
-        <mesh position={[0, 0.61, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[0.65, 16]} />
-          <meshBasicMaterial color="#334155" />
-        </mesh>
-      </group>
-
-      <group position={[-width * 0.25, height + 1.7, depth * 0.15]}>
-        {/* Antenna Mast */}
-        <mesh position={[0, 1.2, 0]}>
-          <cylinderGeometry args={[0.06, 0.08, 2.4, 8]} />
-          <meshStandardMaterial color="#64748B" metalness={0.7} />
-        </mesh>
-        {/* Blinking Red Aviation Beacon */}
-        <mesh position={[0, 2.45, 0]}>
-          <sphereGeometry args={[0.15, 12, 12]} />
-          <meshStandardMaterial color="#EF4444" emissive="#FF0000" emissiveIntensity={1.5} />
-        </mesh>
-      </group>
-
-      {/* Front Entrance Portal, Striped Awning & Windows */}
-      <group position={[0, 0, halfD + 0.05]}>
-        {/* Entrance Steps */}
-        <RoundedBox args={[3.6, 0.35, 1.2]} position={[0, 0.18, 0.45]} radius={0.12} receiveShadow>
-          <meshStandardMaterial color="#261633" roughness={0.8} />
-        </RoundedBox>
-
-        {/* Double Entrance Doorways with Brass Handles */}
-        <RoundedBox args={[2.5, 3.0, 0.22]} position={[0, 1.6, -0.02]} radius={0.25}>
-          <meshStandardMaterial color="#20122B" roughness={0.6} />
-        </RoundedBox>
-        <RoundedBox args={[2.1, 2.75, 0.28]} position={[0, 1.52, 0.02]} radius={0.2}>
-          <meshPhysicalMaterial
-            color="#3E2214"
-            roughness={0.45}
-            clearcoat={0.4}
+      {/* Varied Architectural Roofs (Academic Gable, Admin Mansard, Tech Flat, Temple Pagoda) */}
+      {place.id === 'TEMP' ? (
+        /* Pagoda Multi-Tier Shrine Roof */
+        <group position={[0, height + 0.7, 0]}>
+          <mesh rotation={[0, Math.PI / 4, 0]}>
+            <cylinderGeometry args={[0.5, Math.max(width, depth) * 0.68, 2.2, 4]} />
+            <meshStandardMaterial color={place.roofColor} roughness={0.6} />
+          </mesh>
+          <mesh position={[0, 1.6, 0]}>
+            <coneGeometry args={[1.2, 1.8, 4]} />
+            <meshStandardMaterial color="#F59E0B" roughness={0.3} metalness={0.6} />
+          </mesh>
+        </group>
+      ) : place.category === 'academic' ? (
+        /* Classic Academic Peaked Gable Roof */
+        <group position={[0, height + 1.1, 0]}>
+          <mesh rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[2.0, 2.0, width + 0.8, 3]} />
+            <meshStandardMaterial color={place.roofColor} roughness={0.65} />
+          </mesh>
+        </group>
+      ) : (
+        /* Modern / Diorama Hip Roof Cap */
+        <RoundedBox
+          args={[width + 0.9, 1.35, depth + 0.9]}
+          position={[0, height + 0.75, 0]}
+          radius={0.45}
+          smoothness={3}
+        >
+          <meshStandardMaterial
+            color={place.roofColor}
+            roughness={0.6}
           />
         </RoundedBox>
-        {/* Brass Door Handles */}
-        <mesh position={[-0.15, 1.45, 0.18]}>
-          <cylinderGeometry args={[0.03, 0.03, 0.35, 8]} />
-          <meshStandardMaterial color="#FBBF24" metalness={0.8} roughness={0.2} />
+      )}
+
+      {/* Front Entrance Portal & Striped Awning */}
+      <group position={[0, 0, halfD + 0.05]}>
+        {/* Entrance Steps */}
+        <RoundedBox args={[3.4, 0.32, 1.2]} position={[0, 0.16, 0.5]} radius={0.08} smoothness={2}>
+          <meshStandardMaterial color="#2E1D3A" roughness={0.85} />
+        </RoundedBox>
+
+        {/* Double Entrance Doorways with Glass, Transom & Kickplate */}
+        <RoundedBox args={[2.6, 3.2, 0.22]} position={[0, 1.7, 0]} radius={0.16} smoothness={2}>
+          <meshStandardMaterial color="#2E1D3A" roughness={0.6} />
+        </RoundedBox>
+        {/* Door Glass Panels */}
+        <mesh position={[-0.6, 1.8, 0.12]}>
+          <planeGeometry args={[0.85, 2.1]} />
+          <meshStandardMaterial color="#38BDF8" roughness={0.3} metalness={0.1} />
         </mesh>
-        <mesh position={[0.15, 1.45, 0.18]}>
-          <cylinderGeometry args={[0.03, 0.03, 0.35, 8]} />
-          <meshStandardMaterial color="#FBBF24" metalness={0.8} roughness={0.2} />
+        <mesh position={[0.6, 1.8, 0.12]}>
+          <planeGeometry args={[0.85, 2.1]} />
+          <meshStandardMaterial color="#38BDF8" roughness={0.3} metalness={0.1} />
+        </mesh>
+        {/* Brass Door Kickplate */}
+        <mesh position={[0, 0.35, 0.12]}>
+          <planeGeometry args={[2.3, 0.45]} />
+          <meshStandardMaterial color="#F59E0B" roughness={0.4} metalness={0.7} />
         </mesh>
 
-        {/* Lacoste Chic Striped Awning Canopy */}
-        <group position={[0, 3.35, 0.65]} rotation={[0.22, 0, 0]}>
-          <RoundedBox args={[3.8, 0.42, 1.45]} radius={0.15} castShadow>
-            <meshPhysicalMaterial color={place.roofColor} roughness={0.48} clearcoat={0.3} />
+        {/* Flanking Entrance Planter Pots with Green Puffs */}
+        {[-2.0, 2.0].map((px, pi) => (
+          <group key={`planter-${pi}`} position={[px, 0.35, 0.45]}>
+            <mesh>
+              <cylinderGeometry args={[0.38, 0.28, 0.7, 10]} />
+              <meshStandardMaterial color="#C2410C" roughness={0.8} />
+            </mesh>
+            <mesh position={[0, 0.5, 0]}>
+              <sphereGeometry args={[0.42, 10, 10]} />
+              <meshStandardMaterial color="#2D6A4F" roughness={0.75} />
+            </mesh>
+          </group>
+        ))}
+
+        {/* Wide Striped Awning Canopy for Front Entrances */}
+        <group position={[0, 3.5, 0.7]} rotation={[0.22, 0, 0]}>
+          <RoundedBox args={[3.8, 0.38, 1.5]} radius={0.1} smoothness={2}>
+            <meshStandardMaterial color={place.roofColor} roughness={0.55} />
           </RoundedBox>
-          {/* Awning White Accent Stripes */}
-          {[-1.2, -0.4, 0.4, 1.2].map((ax, ai) => (
+          {[-1.3, -0.65, 0, 0.65, 1.3].map((ax, ai) => (
             <mesh key={`awn-str-${ai}`} position={[ax, 0.02, 0]}>
-              <boxGeometry args={[0.35, 0.44, 1.48]} />
+              <boxGeometry args={[0.32, 0.4, 1.52]} />
               <meshBasicMaterial color="#FFFFFF" />
             </mesh>
           ))}
-          {/* Warm Doorway Lantern Hanging Below Awning */}
-          <mesh position={[0, -0.32, 0.2]}>
-            <sphereGeometry args={[0.2, 14, 14]} />
-            <meshStandardMaterial
-              color="#FFF7ED"
-              emissive="#F59E0B"
-              emissiveIntensity={1.3}
-              roughness={0.2}
-            />
-          </mesh>
         </group>
 
-        {/* Front Architectural Windows (Glowing Warm Interior Light) */}
-        {[-width * 0.3, width * 0.3].map((wx, i) => (
-          <React.Fragment key={`win-f-${i}`}>
-            {/* Lower Window Bay */}
-            <group position={[wx, height * 0.32, 0]}>
-              <RoundedBox args={[2.0, 1.6, 0.24]} radius={0.16}>
-                <meshStandardMaterial color="#20122B" roughness={0.7} />
-              </RoundedBox>
-              <mesh position={[0, 0, 0.13]}>
-                <planeGeometry args={[1.7, 1.3]} />
-                <meshPhysicalMaterial
-                  color="#FFB74D"
-                  emissive="#F59E0B"
-                  emissiveIntensity={0.52}
-                  roughness={0.15}
-                  clearcoat={0.9}
-                />
-              </mesh>
-            </group>
-            {/* Upper Window Bay */}
-            <group position={[wx, height * 0.72, 0]}>
-              <RoundedBox args={[2.0, 1.6, 0.24]} radius={0.16}>
-                <meshStandardMaterial color="#20122B" roughness={0.7} />
-              </RoundedBox>
-              <mesh position={[0, 0, 0.13]}>
-                <planeGeometry args={[1.7, 1.3]} />
-                <meshPhysicalMaterial
-                  color="#FFB74D"
-                  emissive="#F59E0B"
-                  emissiveIntensity={0.52}
-                  roughness={0.15}
-                  clearcoat={0.9}
-                />
-              </mesh>
-            </group>
-          </React.Fragment>
+        {/* Front Architectural Windows (Multi-Pane Grid with Warm Glow) */}
+        {/* Upper Floor Windows */}
+        {[-width * 0.35, 0, width * 0.35].map((wx, i) => (
+          <group key={`win-u-${i}`} position={[wx, height * 0.72, 0.02]}>
+            <mesh>
+              <planeGeometry args={[1.5, 1.8]} />
+              <meshStandardMaterial
+                color="#FEF08A"
+                emissive="#F59E0B"
+                emissiveIntensity={0.7}
+                roughness={0.4}
+              />
+            </mesh>
+            {/* Window divider cross */}
+            <mesh position={[0, 0, 0.01]}>
+              <planeGeometry args={[0.08, 1.8]} />
+              <meshBasicMaterial color="#1E162A" />
+            </mesh>
+            <mesh position={[0, 0, 0.01]}>
+              <planeGeometry args={[1.5, 0.08]} />
+              <meshBasicMaterial color="#1E162A" />
+            </mesh>
+          </group>
+        ))}
+
+        {/* Ground Floor Flanking Windows */}
+        {[-width * 0.35, width * 0.35].map((wx, i) => (
+          <group key={`win-g-${i}`} position={[wx, height * 0.32, 0.02]}>
+            <mesh>
+              <planeGeometry args={[1.5, 1.6]} />
+              <meshStandardMaterial
+                color="#FEF08A"
+                emissive="#F59E0B"
+                emissiveIntensity={0.7}
+                roughness={0.4}
+              />
+            </mesh>
+            <mesh position={[0, 0, 0.01]}>
+              <planeGeometry args={[0.08, 1.6]} />
+              <meshBasicMaterial color="#1E162A" />
+            </mesh>
+            <mesh position={[0, 0, 0.01]}>
+              <planeGeometry args={[1.5, 0.08]} />
+              <meshBasicMaterial color="#1E162A" />
+            </mesh>
+          </group>
         ))}
       </group>
 
       {/* Side Windows with Warm Glow */}
-      {[-halfW - 0.04, halfW + 0.04].map((sx, sideIdx) => (
-        <group key={`side-${sideIdx}`} position={[sx, 0, 0]}>
-          <group position={[0, height * 0.68, -depth * 0.22]}>
-            <RoundedBox args={[0.24, 1.6, 2.0]} radius={0.08}>
-              <meshStandardMaterial color="#20122B" roughness={0.7} />
-            </RoundedBox>
-            <mesh
-              position={[sideIdx === 0 ? -0.13 : 0.13, 0, 0]}
-              rotation={[0, sideIdx === 0 ? -Math.PI / 2 : Math.PI / 2, 0]}
-            >
-              <planeGeometry args={[1.7, 1.3]} />
-              <meshPhysicalMaterial
-                color="#FFB74D"
+      {[-halfW - 0.02, halfW + 0.02].map((sx, sideIdx) => (
+        <group
+          key={`side-${sideIdx}`}
+          position={[sx, height * 0.55, 0]}
+          rotation={[0, sideIdx === 0 ? -Math.PI / 2 : Math.PI / 2, 0]}
+        >
+          {[-halfD * 0.45, halfD * 0.45].map((wz, wi) => (
+            <mesh key={`swin-${wi}`} position={[wz, 0, 0]}>
+              <planeGeometry args={[1.5, 1.8]} />
+              <meshStandardMaterial
+                color="#FEF08A"
                 emissive="#F59E0B"
-                emissiveIntensity={0.5}
-                roughness={0.15}
-                clearcoat={0.9}
+                emissiveIntensity={0.65}
+                roughness={0.4}
               />
             </mesh>
-          </group>
-          <group position={[0, height * 0.68, depth * 0.22]}>
-            <RoundedBox args={[0.24, 1.6, 2.0]} radius={0.08}>
-              <meshStandardMaterial color="#20122B" roughness={0.7} />
-            </RoundedBox>
-            <mesh
-              position={[sideIdx === 0 ? -0.13 : 0.13, 0, 0]}
-              rotation={[0, sideIdx === 0 ? -Math.PI / 2 : Math.PI / 2, 0]}
-            >
-              <planeGeometry args={[1.7, 1.3]} />
-              <meshPhysicalMaterial
-                color="#FFB74D"
-                emissive="#F59E0B"
-                emissiveIntensity={0.5}
-                roughness={0.15}
-                clearcoat={0.9}
-              />
-            </mesh>
-          </group>
+          ))}
         </group>
       ))}
+
+      {/* Rooftop Brick Chimney on Canteen / Cafeteria block */}
+      {place.id === 'CAN' && (
+        <group position={[width * 0.28, height + 1.2, -depth * 0.2]}>
+          <mesh>
+            <boxGeometry args={[1.1, 2.2, 1.1]} />
+            <meshStandardMaterial color="#B45309" roughness={0.8} />
+          </mesh>
+          <mesh position={[0, 1.15, 0]}>
+            <boxGeometry args={[1.3, 0.15, 1.3]} />
+            <meshStandardMaterial color="#78350F" roughness={0.8} />
+          </mesh>
+        </group>
+      )}
 
       <HeroLandmarkProp
         type={place.landmarkType}
@@ -834,7 +797,9 @@ const CampusBuilding: React.FC<{
 };
 
 export const CampusWorldCanvas: React.FC = () => {
-  const [dpr, setDpr] = useState<number>(1.5);
+  const [dpr, setDpr] = useState<number>(() =>
+    typeof window !== 'undefined' ? Math.min(1.25, window.devicePixelRatio || 1) : 1
+  );
 
   const uiMode = useCampusStore((s) => s.uiMode);
   const profile = useCampusStore((s) => s.profile);
@@ -848,23 +813,24 @@ export const CampusWorldCanvas: React.FC = () => {
   const webglLost = useCampusStore((s) => s.webglLost);
   const setWebglLost = useCampusStore((s) => s.setWebglLost);
 
-  // Trailmakers / Bruno Simon Playground Fresh Turf Grid Texture
+  // Soft Stylized Mint Pasture Texture (DESIGN.md #CDEBC5 ground spec)
   const gridFloorTexture = useMemo(() => {
     const canvas = document.createElement('canvas');
-    canvas.width = 128;
-    canvas.height = 128;
+    canvas.width = 64;
+    canvas.height = 64;
     const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#44B050'; // Fresh vibrant grass
-    ctx.fillRect(0, 0, 128, 128);
-    ctx.strokeStyle = '#389B42'; // Subtle turf grid border
-    ctx.lineWidth = 2;
-    ctx.strokeRect(0, 0, 128, 128);
-    ctx.fillStyle = '#2E8537';
-    ctx.fillRect(62, 62, 4, 4);
+    ctx.fillStyle = '#CDEBC5'; // Soft mint diorama grass
+    ctx.fillRect(0, 0, 64, 64);
+    // Subtle organic grass tone stipples (no harsh grid lines)
+    ctx.fillStyle = '#C2E4B8';
+    ctx.fillRect(12, 14, 3, 2);
+    ctx.fillRect(44, 48, 2, 3);
+    ctx.fillStyle = '#D6F2CF';
+    ctx.fillRect(28, 38, 2, 2);
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(45, 65);
+    tex.repeat.set(30, 45);
     return tex;
   }, []);
 
@@ -885,7 +851,7 @@ export const CampusWorldCanvas: React.FC = () => {
 
   if (webglLost) {
     return (
-      <div className="fixed inset-0 flex items-center justify-center bg-[#38BDF8] p-6">
+      <div className="fixed inset-0 flex items-center justify-center bg-[#EEF0FF] p-6">
         <div className="max-w-sm rounded-3xl bg-[#FFFDF9] p-6 text-center shadow-pill border border-[#1D2440]/10">
           <h2 className="font-display text-xl font-bold text-[#1D2440]">
             3D Campus View Paused
@@ -910,15 +876,20 @@ export const CampusWorldCanvas: React.FC = () => {
       className="fixed inset-0 h-[100dvh] w-screen overflow-hidden"
       style={{
         background: isStyleStudio
-          ? 'linear-gradient(180deg, #BAE6FD 0%, #E0F2FE 62%, #DCFCE7 100%)'
-          : 'linear-gradient(180deg, #38BDF8 0%, #BAE6FD 52%, #F0FDF4 100%)',
+          ? 'linear-gradient(180deg, #EEF0FF 0%, #E8EEFF 55%, #FFF4EC 100%)'
+          : 'linear-gradient(180deg, #DCE6FF 0%, #EEF2FF 45%, #FFF4EC 100%)',
       }}
     >
       <Canvas
         dpr={dpr}
-        shadows="soft"
-        gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.12 }}
-        camera={{ position: [82, 42, -82], fov: 40, near: 1, far: 650 }}
+        shadows={false}
+        gl={{
+          antialias: true,
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.08,
+          powerPreference: 'high-performance',
+        }}
+        camera={{ position: [18, 16, 20], fov: 34, near: 0.5, far: 450 }}
         onCreated={({ gl }) => {
           const canvas = gl.domElement;
           canvas.addEventListener('webglcontextlost', (e) => {
@@ -932,52 +903,44 @@ export const CampusWorldCanvas: React.FC = () => {
       >
         <PerformanceMonitor
           onDecline={() => setDpr(1.0)}
-          onIncline={() => setDpr(Math.min(1.75, window.devicePixelRatio || 1.5))}
+          onIncline={() => setDpr(Math.min(1.25, window.devicePixelRatio || 1.0))}
         />
 
-        {/* Trailmakers / Sunny Daytime Airy Fog */}
-        <fog attach="fog" args={[isStyleStudio ? '#BAE6FD' : '#DDF4FF', 160, 450]} />
+        {/* Soft Pastel Horizon Fog: Seamlessly blends the world into the sky gradient */}
+        <fog attach="fog" args={[isStyleStudio ? '#EEF0FF' : '#FFF4EC', 120, 420]} />
 
-        {/* Crisp Sunny Daytime Lighting */}
-        <ambientLight intensity={0.65} color="#F0FDF4" />
-        <hemisphereLight args={['#BAE6FD', '#4ADE80', 0.78]} />
+        {/* Crisp Sunny Daytime Lighting (Optimized for 60 FPS without heavy shadow-map passes) */}
+        <ambientLight intensity={0.7} color="#FFFDF7" />
+        <hemisphereLight args={['#EEF0FF', '#CDEBC5', 0.85]} />
 
         {/* Bright Warm Sunlight */}
-        <directionalLight
-          castShadow
-          position={[85, 130, 75]}
-          intensity={1.55}
-          color="#FFFDF5"
-          shadow-mapSize={[2048, 2048]}
-          shadow-camera-left={-145}
-          shadow-camera-right={145}
-          shadow-camera-top={185}
-          shadow-camera-bottom={-185}
-          shadow-camera-near={10}
-          shadow-camera-far={380}
-          shadow-bias={-0.0004}
-        />
+        <directionalLight position={[75, 110, 65]} intensity={1.35} color="#FFFDF5" />
 
         {/* Soft Sky Blue Secondary Fill */}
-        <directionalLight position={[-65, 75, -55]} intensity={0.45} color="#E0F2FE" />
+        <directionalLight position={[-65, 75, -55]} intensity={0.4} color="#E0EDFF" />
 
         {/* "CHOOSE YOUR STYLE" 3D Pedestal Stage (Active in onboarding-avatar & onboarding-pet) */}
         <ChooseYourStylePedestal visible={isStyleStudio} />
 
         {/* Campus World Diorama Island */}
         <group visible={!isStyleStudio && uiMode !== 'auth'}>
-          {/* Fresh Green Turf Diorama Base with Tactile Grid */}
-          <group position={[0, -1.6, 0]}>
-            <RoundedBox args={[260, 3.2, 370]} radius={1.4} smoothness={4} receiveShadow>
-              <meshPhysicalMaterial
-                color="#44B050"
+          {/* Layered Floating Tabletop Diorama Base (Mint Pasture + Rich Earth Strata Plinth) */}
+          <group position={[0, -2.4, 0]}>
+            {/* Top Mint Turf Terrace with Rounded Bevel Edge */}
+            <RoundedBox args={[230, 2.8, 330]} position={[0, 1.2, 0]} radius={2.4} smoothness={3}>
+              <meshStandardMaterial
+                color="#CDEBC5"
                 map={gridFloorTexture}
-                roughness={0.8}
-                clearcoat={0.08}
+                roughness={0.92}
               />
             </RoundedBox>
-            <RoundedBox args={[266, 2.2, 376]} position={[0, -1.2, 0]} radius={1.1}>
-              <meshStandardMaterial color="#2E7D38" roughness={0.9} />
+            {/* Rich Earth Clay Middle Strata */}
+            <RoundedBox args={[236, 3.2, 336]} position={[0, -1.2, 0]} radius={3.2} smoothness={3}>
+              <meshStandardMaterial color="#9C7350" roughness={0.88} />
+            </RoundedBox>
+            {/* Dark Diorama Walnut Display Pedestal Base */}
+            <RoundedBox args={[242, 2.5, 342]} position={[0, -3.8, 0]} radius={4.0} smoothness={2}>
+              <meshStandardMaterial color="#241B18" roughness={0.9} />
             </RoundedBox>
           </group>
 
@@ -995,6 +958,9 @@ export const CampusWorldCanvas: React.FC = () => {
 
           {/* Multi-Puff Cherry-Blossom Trees & Campus Street Lamps */}
           <InstancedTrees />
+
+          {/* Animated Campus Life (Circling Birds, Canteen Steam, Friendly Student NPCs) */}
+          <CampusLivingDetails />
 
           {/* 3D Sculpted 4-Bean Paw-Print Trail */}
           <InstancedPawTrail

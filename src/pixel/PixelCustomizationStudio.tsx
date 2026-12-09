@@ -1,31 +1,17 @@
-import {
-  Check,
-  Compass,
-  Dice5,
-  Eye,
-  Heart,
-  Palette,
-  RotateCw,
-  Shirt,
-  Sparkles,
-  X,
-} from 'lucide-react';
+import { Check, Dice5, PawPrint, Sparkles, User, X } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { useCampusStore } from '../store/useCampusStore';
 import { PixelPetGenerator } from './pixelPetGenerator';
-import { PixelSpriteGenerator } from './pixelSpriteGenerator';
+import { getSpriteSheetUrl, PixelSpriteGenerator } from './pixelSpriteGenerator';
 import {
-  DEFAULT_PIXEL_CONFIG,
+  PIXEL_AVATAR_PRESETS,
+  PIXEL_OUTFIT_TONES,
   PixelAnimState,
-  PixelBackpackStyle,
+  PixelAvatarPreset,
   PixelCharacterConfig,
   PixelDirection,
-  PixelHairStyle,
-  PixelHatStyle,
-  PixelPantsStyle,
+  PixelOutfitTone,
   PixelPetSpecies,
-  PixelShoesStyle,
-  PixelTopStyle,
   profileToPixelConfig,
 } from './types';
 
@@ -34,58 +20,10 @@ export interface PixelCustomizationStudioProps {
   onClose: () => void;
 }
 
-const SKIN_TONES = ['#F4C29F', '#E59866', '#B07346', '#F8D5B8', '#6E4228'];
-const HAIR_COLORS = ['#241C16', '#5E3A24', '#D97736', '#FCD34D', '#1B8A6B', '#2B2438'];
-const OUTFIT_COLORS = ['#5A4FE8', '#159A74', '#C8234B', '#2563EB', '#18181B', '#F59E0B'];
-const PANTS_COLORS = ['#1E293B', '#334155', '#475569', '#1E1B4B', '#92400E'];
-const BACKPACK_COLORS = ['#E11D48', '#2563EB', '#059669', '#D97706', '#1E293B'];
-
-const HAIR_STYLES: Array<{ id: PixelHairStyle; label: string }> = [
-  { id: 'messy', label: 'Anime Messy' },
-  { id: 'crop', label: 'Textured Crop' },
-  { id: 'pompadour', label: 'Pompadour' },
-  { id: 'spiky', label: 'Messy Spikes' },
-  { id: 'buzz', label: 'Buzz Fade' },
-  { id: 'bob', label: 'Shoulder Bob' },
-  { id: 'ponytail', label: 'High Ponytail' },
-  { id: 'wavy', label: 'Wavy Flow' },
-  { id: 'buns', label: 'Space Buns' },
-  { id: 'curly', label: 'Curly Locks' },
-];
-
-const TOP_STYLES: Array<{ id: PixelTopStyle; label: string; icon: string }> = [
-  { id: 'hoodie', label: 'Campus Hoodie', icon: '🥼' },
-  { id: 'jacket', label: 'Track Jacket', icon: '🧥' },
-  { id: 'tshirt', label: 'Active Tee', icon: '👕' },
-  { id: 'shirt', label: 'Oxford Shirt', icon: '👔' },
-];
-
-const PANTS_STYLES: Array<{ id: PixelPantsStyle; label: string }> = [
-  { id: 'jeans', label: 'Denim Jeans' },
-  { id: 'shorts', label: 'Summer Shorts' },
-  { id: 'slacks', label: 'Tailored Slacks' },
-  { id: 'skirt', label: 'Pleated Skirt' },
-];
-
-const ACCESSORIES: Array<{ id: PixelHatStyle; label: string; icon: string }> = [
-  { id: 'none', label: 'None', icon: '❌' },
-  { id: 'headphones', label: 'Headphones', icon: '🎧' },
-  { id: 'cap', label: 'Bucket Cap', icon: '🧢' },
-  { id: 'beanie', label: 'Warm Beanie', icon: '🧶' },
-  { id: 'glasses', label: 'Wire Glasses', icon: '👓' },
-  { id: 'sprout', label: 'Leaf Sprout', icon: '🌱' },
-];
-
-const BACKPACKS: Array<{ id: PixelBackpackStyle; label: string; icon: string }> = [
-  { id: 'backpack', label: 'Campus Bag', icon: '🎒' },
-  { id: 'sling', label: 'Sling Pack', icon: '👜' },
-  { id: 'none', label: 'No Bag', icon: '❌' },
-];
-
-const PETS: Array<{ id: PixelPetSpecies; label: string; tagline: string; emoji: string }> = [
-  { id: 'dog', label: 'Pian the Dog', tagline: 'Gentle mint companion + piano', emoji: '🐶' },
-  { id: 'cat', label: 'Blushy the Cat', tagline: 'Rose companion + violin', emoji: '🐱' },
-  { id: 'bunny', label: 'Willow the Bunny', tagline: 'Celestial companion + synth', emoji: '🐰' },
+const PETS: Array<{ id: PixelPetSpecies; label: string; tagline: string }> = [
+  { id: 'dog', label: 'Pian the Dog', tagline: 'Loyal floppy-eared campus buddy' },
+  { id: 'cat', label: 'Blushy the Cat', tagline: 'Curious pink-eared companion' },
+  { id: 'bunny', label: 'Willow the Bunny', tagline: 'Bouncy long-eared explorer' },
 ];
 
 export const PixelCustomizationStudio: React.FC<PixelCustomizationStudioProps> = ({
@@ -98,22 +36,24 @@ export const PixelCustomizationStudio: React.FC<PixelCustomizationStudioProps> =
   const [config, setConfig] = useState<PixelCharacterConfig>(() =>
     profileToPixelConfig(profile)
   );
-
-  const [activeTab, setActiveTab] = useState<'hair' | 'outfit' | 'accessory' | 'pet'>('hair');
+  const [activeTab, setActiveTab] = useState<'character' | 'pet'>('character');
   const [previewDir, setPreviewDir] = useState<PixelDirection>('down');
   const [previewAnim, setPreviewAnim] = useState<PixelAnimState>('walk');
+  const [, setSheetRevision] = useState(0);
 
-  // Preview Canvas Ref
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
 
-  // Sync initial config whenever opened
   useEffect(() => {
     if (isOpen) {
       setConfig(profileToPixelConfig(profile));
+      PixelSpriteGenerator.preloadAllSheets();
+      return PixelSpriteGenerator.subscribeSheetsReady(() => {
+        setSheetRevision((r) => r + 1);
+      });
     }
   }, [isOpen, profile]);
 
-  // Render 4x Zoom Preview Loop
+  // Live 4x crisp pixel-art preview loop
   useEffect(() => {
     if (!isOpen) return;
 
@@ -130,36 +70,36 @@ export const PixelCustomizationStudio: React.FC<PixelCustomizationStudioProps> =
           ctx.imageSmoothingEnabled = false;
           ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-          // Background checkboard for retro studio aesthetic
-          ctx.fillStyle = '#F3E8FF';
+          // Warm cream studio ground (flat Soft Diorama surface)
+          ctx.fillStyle = '#F7F4EC';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-          // 1. Render Character Frame
+          // Subtle pixel grass pad beneath character + pet
+          ctx.fillStyle = '#CDEBC5';
+          ctx.beginPath();
+          ctx.ellipse(120, 128, 86, 18, 0, 0, Math.PI * 2);
+          ctx.fill();
+
           const charFrame = PixelSpriteGenerator.renderFrame(
             config,
             previewDir,
             previewAnim,
             frame
           );
+          ctx.drawImage(charFrame, 34, 14, 120, 120);
 
-          // Draw scaled 4x at center
-          // 32x32 scaled to 128x128
-          ctx.drawImage(charFrame, 32, 20, 128, 128);
-
-          // 2. Render Pet beside Character
           const petFrame = PixelPetGenerator.renderPetFrame(
             config.petSpecies,
             previewDir,
             previewAnim === 'walk' ? 'walk' : previewAnim === 'celebrate' ? 'celebrate' : 'idle',
             frame
           );
-          // 24x24 scaled to 72x72
-          ctx.drawImage(petFrame, 150, 76, 72, 72);
+          ctx.drawImage(petFrame, 154, 68, 66, 66);
         }
       }
 
-      animTimer++;
-      if (animTimer % 8 === 0) {
+      animTimer += 1;
+      if (animTimer % 9 === 0) {
         frame = (frame + 1) % 4;
       }
       requestAnimationFrame(render);
@@ -174,17 +114,50 @@ export const PixelCustomizationStudio: React.FC<PixelCustomizationStudioProps> =
 
   if (!isOpen) return null;
 
+  const selectPreset = (presetId: PixelAvatarPreset) => {
+    const presetMeta = PIXEL_AVATAR_PRESETS.find((p) => p.id === presetId);
+    setConfig((prev) => ({
+      ...prev,
+      avatarPreset: presetId,
+      hairStyle: presetMeta?.defaultHairStyle ?? prev.hairStyle,
+    }));
+  };
+
+  const selectTone = (toneId: PixelOutfitTone) => {
+    const toneMeta = PIXEL_OUTFIT_TONES.find((t) => t.id === toneId);
+    setConfig((prev) => ({
+      ...prev,
+      outfitTone: toneId,
+      shirtColor: toneMeta?.hex ?? prev.shirtColor,
+      shoesColor: toneMeta?.hex ?? prev.shoesColor,
+    }));
+  };
+
+  const randomize = () => {
+    const randomPreset =
+      PIXEL_AVATAR_PRESETS[Math.floor(Math.random() * PIXEL_AVATAR_PRESETS.length)];
+    const randomTone =
+      PIXEL_OUTFIT_TONES[Math.floor(Math.random() * PIXEL_OUTFIT_TONES.length)];
+    const randomPet = PETS[Math.floor(Math.random() * PETS.length)];
+    setConfig((prev) => ({
+      ...prev,
+      avatarPreset: randomPreset.id,
+      hairStyle: randomPreset.defaultHairStyle,
+      outfitTone: randomTone.id,
+      shirtColor: randomTone.hex,
+      shoesColor: randomTone.hex,
+      petSpecies: randomPet.id,
+    }));
+  };
+
   const handleSave = () => {
+    const isFemale = config.avatarPreset.startsWith('girl_');
     updateProfile({
-      skinTone: config.skinTone,
+      avatarGender: isFemale ? 'women' : 'men',
+      pixelAvatarPreset: config.avatarPreset,
+      pixelOutfitTone: config.outfitTone,
       hairStyle: config.hairStyle as any,
-      hairColor: config.hairColor,
-      topStyle: config.shirtStyle as any,
       outfitColor: config.shirtColor,
-      hatStyle:
-        config.accessory === 'cap' || config.accessory === 'beanie' || config.accessory === 'sprout'
-          ? config.accessory
-          : 'none',
       petSpecies: config.petSpecies,
       petName: config.petName,
       onboardingComplete: true,
@@ -192,115 +165,61 @@ export const PixelCustomizationStudio: React.FC<PixelCustomizationStudioProps> =
     onClose();
   };
 
-  const randomize = () => {
-    const randomItem = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
-    setConfig({
-      ...config,
-      skinTone: randomItem(SKIN_TONES),
-      hairStyle: randomItem(HAIR_STYLES).id,
-      hairColor: randomItem(HAIR_COLORS),
-      shirtStyle: randomItem(TOP_STYLES).id,
-      shirtColor: randomItem(OUTFIT_COLORS),
-      pantsStyle: randomItem(PANTS_STYLES).id,
-      pantsColor: randomItem(PANTS_COLORS),
-      accessory: randomItem(ACCESSORIES).id,
-      backpack: randomItem(BACKPACKS).id,
-      backpackColor: randomItem(BACKPACK_COLORS),
-    });
-  };
-
-  const applyPreset = (presetName: string) => {
-    if (presetName === 'trainer') {
-      setConfig({
-        ...config,
-        hairStyle: 'crop',
-        hairColor: '#241C16',
-        shirtStyle: 'tshirt',
-        shirtColor: '#FFFFFF',
-        pantsStyle: 'jeans',
-        pantsColor: '#1E293B',
-        accessory: 'cap',
-        backpack: 'backpack',
-        backpackColor: '#E11D48',
-      });
-    } else if (presetName === 'scout') {
-      setConfig({
-        ...config,
-        hairStyle: 'pompadour',
-        hairColor: '#5E3A24',
-        shirtStyle: 'jacket',
-        shirtColor: '#159A74',
-        pantsStyle: 'shorts',
-        pantsColor: '#92400E',
-        accessory: 'beanie',
-        backpack: 'backpack',
-        backpackColor: '#D97706',
-      });
-    } else if (presetName === 'scholar') {
-      setConfig({
-        ...config,
-        hairStyle: 'messy',
-        hairColor: '#2B2438',
-        shirtStyle: 'hoodie',
-        shirtColor: '#5A4FE8',
-        pantsStyle: 'jeans',
-        pantsColor: '#1E1B4B',
-        accessory: 'headphones',
-        backpack: 'sling',
-        backpackColor: '#2563EB',
-      });
-    }
-  };
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-sm animate-fade-in">
-      <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-purple-100 flex flex-col max-h-[92vh] overflow-hidden">
+    <div
+      role="dialog"
+      aria-label="Character & Pet Studio"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1D2440]/35 p-0 sm:p-4"
+    >
+      <div className="relative flex w-full max-w-[430px] max-h-[90dvh] flex-col overflow-hidden rounded-t-[28px] sm:rounded-[28px] bg-[#FFFDF9] border border-[#1D2440]/10 shadow-sheet">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-purple-50 via-white to-pink-50">
-          <div className="flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-[#5A4FE8] text-white">
-              <Sparkles className="w-5 h-5" />
+        <div className="flex items-center justify-between border-b border-[#1D2440]/[0.07] px-5 py-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#F2F1FE] text-[#5A4FE8]">
+              <Sparkles className="h-5 w-5" />
             </span>
             <div>
-              <h2 className="text-base font-bold text-[#1D2440] font-fredoka">
-                Pixel Character Studio
+              <h2 className="font-display text-lg font-semibold text-[#1D2440]">
+                My Campus Character
               </h2>
-              <p className="text-xs text-slate-500">
-                Modular 2D sprite generator & pet companion
+              <p className="text-xs font-medium text-[#5B6384]">
+                Pick your 2D character, shirt color &amp; pet
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 transition-colors"
+            aria-label="Close character studio"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-[#F7F4EC] text-[#1D2440] hover:bg-[#E4E1FD]"
           >
-            <X className="w-4 h-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
-          {/* Live 4x Preview Box */}
-          <div className="relative flex flex-col items-center bg-[#FAF5FF] border border-purple-200/80 rounded-2xl p-3 shadow-inner">
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto px-5 py-4 flex flex-col gap-4">
+          {/* Live 4x Animated Preview */}
+          <div className="flex flex-col items-center rounded-2xl bg-[#F7F4EC] p-3">
             <canvas
               ref={previewCanvasRef}
               width={240}
-              height={160}
-              className="w-60 h-40 rounded-xl shadow-md border border-purple-300"
+              height={148}
+              className="h-[148px] w-[240px] rounded-xl"
               style={{ imageRendering: 'pixelated' }}
             />
 
-            {/* Preview Direction & Animation Toggles */}
-            <div className="mt-3 flex items-center gap-2">
-              <div className="flex items-center bg-white rounded-lg p-0.5 border border-purple-200 text-xs shadow-sm">
+            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+              <div className="flex items-center rounded-xl bg-[#FFFDF9] p-1 border border-[#1D2440]/10">
                 {(['down', 'left', 'up', 'right'] as PixelDirection[]).map((d) => (
                   <button
                     key={d}
+                    type="button"
                     onClick={() => setPreviewDir(d)}
-                    className={`px-2 py-1 rounded font-medium capitalize ${
+                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold capitalize transition-colors ${
                       previewDir === d
                         ? 'bg-[#5A4FE8] text-white'
-                        : 'text-slate-600 hover:bg-purple-50'
+                        : 'text-[#5B6384] hover:text-[#1D2440]'
                     }`}
                   >
                     {d}
@@ -308,15 +227,16 @@ export const PixelCustomizationStudio: React.FC<PixelCustomizationStudioProps> =
                 ))}
               </div>
 
-              <div className="flex items-center bg-white rounded-lg p-0.5 border border-purple-200 text-xs shadow-sm">
+              <div className="flex items-center rounded-xl bg-[#FFFDF9] p-1 border border-[#1D2440]/10">
                 {(['idle', 'walk', 'celebrate'] as PixelAnimState[]).map((a) => (
                   <button
                     key={a}
+                    type="button"
                     onClick={() => setPreviewAnim(a)}
-                    className={`px-2 py-1 rounded font-medium capitalize ${
+                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold capitalize transition-colors ${
                       previewAnim === a
-                        ? 'bg-[#EC4899] text-white'
-                        : 'text-slate-600 hover:bg-pink-50'
+                        ? 'bg-[#5A4FE8] text-white'
+                        : 'text-[#5B6384] hover:text-[#1D2440]'
                     }`}
                   >
                     {a}
@@ -325,386 +245,190 @@ export const PixelCustomizationStudio: React.FC<PixelCustomizationStudioProps> =
               </div>
 
               <button
+                type="button"
                 onClick={randomize}
-                title="Randomize Look"
-                className="p-1.5 rounded-lg bg-amber-500 text-white shadow-sm hover:bg-amber-600 active:scale-95 transition-transform"
+                title="Randomize Character"
+                aria-label="Randomize Character"
+                className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FFFDF9] text-[#5A4FE8] border border-[#1D2440]/10 hover:bg-[#F2F1FE]"
               >
-                <Dice5 className="w-4 h-4" />
+                <Dice5 className="h-4 w-4" />
               </button>
             </div>
           </div>
 
-          {/* Quick Presets */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">
-              Presets:
-            </span>
+          {/* 2 Clean Tabs: Character | Pet */}
+          <div className="flex border-b border-[#1D2440]/[0.08]">
             <button
-              onClick={() => applyPreset('trainer')}
-              className="px-2.5 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800 hover:bg-purple-200"
-            >
-              🧢 Trainer
-            </button>
-            <button
-              onClick={() => applyPreset('scout')}
-              className="px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
-            >
-              🏕️ Scout
-            </button>
-            <button
-              onClick={() => applyPreset('scholar')}
-              className="px-2.5 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800 hover:bg-blue-200"
-            >
-              🎧 Scholar
-            </button>
-          </div>
-
-          {/* Category Tabs */}
-          <div className="flex border-b border-slate-200 text-xs font-bold">
-            <button
-              onClick={() => setActiveTab('hair')}
-              className={`flex-1 py-2 text-center border-b-2 transition-colors ${
-                activeTab === 'hair'
+              type="button"
+              onClick={() => setActiveTab('character')}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 pb-2.5 text-sm font-bold border-b-2 transition-colors ${
+                activeTab === 'character'
                   ? 'border-[#5A4FE8] text-[#5A4FE8]'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  : 'border-transparent text-[#5B6384] hover:text-[#1D2440]'
               }`}
             >
-              Hair & Face
+              <User className="h-4 w-4" />
+              <span>Character</span>
             </button>
             <button
-              onClick={() => setActiveTab('outfit')}
-              className={`flex-1 py-2 text-center border-b-2 transition-colors ${
-                activeTab === 'outfit'
-                  ? 'border-[#5A4FE8] text-[#5A4FE8]'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              Outfit
-            </button>
-            <button
-              onClick={() => setActiveTab('accessory')}
-              className={`flex-1 py-2 text-center border-b-2 transition-colors ${
-                activeTab === 'accessory'
-                  ? 'border-[#5A4FE8] text-[#5A4FE8]'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              Accessories
-            </button>
-            <button
+              type="button"
               onClick={() => setActiveTab('pet')}
-              className={`flex-1 py-2 text-center border-b-2 transition-colors ${
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 pb-2.5 text-sm font-bold border-b-2 transition-colors ${
                 activeTab === 'pet'
                   ? 'border-[#5A4FE8] text-[#5A4FE8]'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  : 'border-transparent text-[#5B6384] hover:text-[#1D2440]'
               }`}
             >
-              Pet Companion
+              <PawPrint className="h-4 w-4" />
+              <span>Pet Buddy</span>
             </button>
           </div>
 
-          {/* TAB 1: HAIR & FACE */}
-          {activeTab === 'hair' && (
-            <div className="flex flex-col gap-3">
-              {/* Skin Tone */}
+          {activeTab === 'character' && (
+            <div className="flex flex-col gap-4">
+              {/* 4 Final Character Designs Grid */}
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1.5">
-                  Skin Tone
-                </label>
-                <div className="flex gap-2">
-                  {SKIN_TONES.map((tone) => (
-                    <button
-                      key={tone}
-                      onClick={() => setConfig({ ...config, skinTone: tone })}
-                      style={{ backgroundColor: tone }}
-                      className={`w-7 h-7 rounded-full border-2 transition-transform ${
-                        config.skinTone === tone
-                          ? 'border-[#5A4FE8] scale-110 shadow-sm'
-                          : 'border-white hover:scale-105'
-                      }`}
-                    />
-                  ))}
+                <div className="mb-2 text-[13px] font-bold text-[#1D2440]">
+                  Character Look
                 </div>
-              </div>
-
-              {/* Hair Style */}
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1.5">
-                  Hair Style
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {HAIR_STYLES.map((h) => (
-                    <button
-                      key={h.id}
-                      onClick={() => setConfig({ ...config, hairStyle: h.id })}
-                      className={`px-3 py-2 rounded-xl text-xs font-semibold text-left border transition-all ${
-                        config.hairStyle === h.id
-                          ? 'border-[#5A4FE8] bg-purple-50 text-[#5A4FE8] shadow-sm'
-                          : 'border-slate-200 hover:border-slate-300 text-slate-700'
-                      }`}
-                    >
-                      {h.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Hair Color */}
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1.5">
-                  Hair Color
-                </label>
-                <div className="flex gap-2">
-                  {HAIR_COLORS.map((col) => (
-                    <button
-                      key={col}
-                      onClick={() => setConfig({ ...config, hairColor: col })}
-                      style={{ backgroundColor: col }}
-                      className={`w-7 h-7 rounded-full border-2 transition-transform ${
-                        config.hairColor === col
-                          ? 'border-[#5A4FE8] scale-110 shadow-sm'
-                          : 'border-white hover:scale-105'
-                      }`}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 2: OUTFIT */}
-          {activeTab === 'outfit' && (
-            <div className="flex flex-col gap-3">
-              {/* Top Style */}
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1.5">
-                  Top Style
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {TOP_STYLES.map((top) => (
-                    <button
-                      key={top.id}
-                      onClick={() => setConfig({ ...config, shirtStyle: top.id })}
-                      className={`px-3 py-2 rounded-xl text-xs font-semibold text-left border flex items-center gap-2 transition-all ${
-                        config.shirtStyle === top.id
-                          ? 'border-[#5A4FE8] bg-purple-50 text-[#5A4FE8] shadow-sm'
-                          : 'border-slate-200 hover:border-slate-300 text-slate-700'
-                      }`}
-                    >
-                      <span>{top.icon}</span>
-                      <span>{top.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Shirt Color */}
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1.5">
-                  Shirt Color
-                </label>
-                <div className="flex gap-2">
-                  {OUTFIT_COLORS.map((col) => (
-                    <button
-                      key={col}
-                      onClick={() => setConfig({ ...config, shirtColor: col })}
-                      style={{ backgroundColor: col }}
-                      className={`w-7 h-7 rounded-full border-2 transition-transform ${
-                        config.shirtColor === col
-                          ? 'border-[#5A4FE8] scale-110 shadow-sm'
-                          : 'border-white hover:scale-105'
-                      }`}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              {/* Pants Style */}
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1.5">
-                  Pants Style
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {PANTS_STYLES.map((pants) => (
-                    <button
-                      key={pants.id}
-                      onClick={() => setConfig({ ...config, pantsStyle: pants.id })}
-                      className={`px-3 py-2 rounded-xl text-xs font-semibold text-left border transition-all ${
-                        config.pantsStyle === pants.id
-                          ? 'border-[#5A4FE8] bg-purple-50 text-[#5A4FE8] shadow-sm'
-                          : 'border-slate-200 hover:border-slate-300 text-slate-700'
-                      }`}
-                    >
-                      {pants.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Pants Color */}
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1.5">
-                  Pants Color
-                </label>
-                <div className="flex gap-2">
-                  {PANTS_COLORS.map((col) => (
-                    <button
-                      key={col}
-                      onClick={() => setConfig({ ...config, pantsColor: col })}
-                      style={{ backgroundColor: col }}
-                      className={`w-7 h-7 rounded-full border-2 transition-transform ${
-                        config.pantsColor === col
-                          ? 'border-[#5A4FE8] scale-110 shadow-sm'
-                          : 'border-white hover:scale-105'
-                      }`}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 3: ACCESSORIES & BAGS */}
-          {activeTab === 'accessory' && (
-            <div className="flex flex-col gap-3">
-              {/* Head Accessory */}
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1.5">
-                  Headwear & Accessories
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {ACCESSORIES.map((acc) => (
-                    <button
-                      key={acc.id}
-                      onClick={() => setConfig({ ...config, accessory: acc.id })}
-                      className={`px-3 py-2 rounded-xl text-xs font-semibold text-left border flex items-center gap-2 transition-all ${
-                        config.accessory === acc.id
-                          ? 'border-[#5A4FE8] bg-purple-50 text-[#5A4FE8] shadow-sm'
-                          : 'border-slate-200 hover:border-slate-300 text-slate-700'
-                      }`}
-                    >
-                      <span>{acc.icon}</span>
-                      <span>{acc.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Backpack */}
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1.5">
-                  Backpack Style
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {BACKPACKS.map((bp) => (
-                    <button
-                      key={bp.id}
-                      onClick={() => setConfig({ ...config, backpack: bp.id })}
-                      className={`px-3 py-2 rounded-xl text-xs font-semibold text-center border flex flex-col items-center gap-1 transition-all ${
-                        config.backpack === bp.id
-                          ? 'border-[#5A4FE8] bg-purple-50 text-[#5A4FE8] shadow-sm'
-                          : 'border-slate-200 hover:border-slate-300 text-slate-700'
-                      }`}
-                    >
-                      <span className="text-lg">{bp.icon}</span>
-                      <span>{bp.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Backpack Color */}
-              {config.backpack !== 'none' && (
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1.5">
-                    Backpack Color
-                  </label>
-                  <div className="flex gap-2">
-                    {BACKPACK_COLORS.map((col) => (
+                <div className="grid grid-cols-2 gap-2.5">
+                  {PIXEL_AVATAR_PRESETS.map((preset) => {
+                    const selected = config.avatarPreset === preset.id;
+                    const spriteUrl = getSpriteSheetUrl(preset.id, config.outfitTone);
+                    return (
                       <button
-                        key={col}
-                        onClick={() => setConfig({ ...config, backpackColor: col })}
-                        style={{ backgroundColor: col }}
-                        className={`w-7 h-7 rounded-full border-2 transition-transform ${
-                          config.backpackColor === col
-                            ? 'border-[#5A4FE8] scale-110 shadow-sm'
-                            : 'border-white hover:scale-105'
+                        key={preset.id}
+                        type="button"
+                        onClick={() => selectPreset(preset.id)}
+                        className={`flex items-center gap-2.5 rounded-2xl p-2.5 text-left transition-colors ${
+                          selected
+                            ? 'bg-[#E4E1FD] text-[#1D2440] ring-2 ring-[#5A4FE8]'
+                            : 'bg-[#F7F4EC] text-[#1D2440] hover:bg-[#F2F1FE]'
                         }`}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* TAB 4: PET COMPANION */}
-          {activeTab === 'pet' && (
-            <div className="flex flex-col gap-3">
-              {/* Pet Species */}
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1.5">
-                  Choose Your Companion
-                </label>
-                <div className="flex flex-col gap-2">
-                  {PETS.map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() => setConfig({ ...config, petSpecies: p.id })}
-                      className={`px-3 py-2.5 rounded-2xl text-left border flex items-center gap-3 transition-all ${
-                        config.petSpecies === p.id
-                          ? 'border-[#5A4FE8] bg-purple-50/70 shadow-sm'
-                          : 'border-slate-200 hover:border-slate-300'
-                      }`}
-                    >
-                      <span className="text-2xl p-2 rounded-xl bg-white shadow-sm">
-                        {p.emoji}
-                      </span>
-                      <div className="flex-1">
-                        <div className="text-xs font-bold text-[#1D2440]">{p.label}</div>
-                        <div className="text-[11px] text-slate-500">{p.tagline}</div>
-                      </div>
-                      {config.petSpecies === p.id && (
-                        <Check className="w-5 h-5 text-[#5A4FE8]" />
-                      )}
-                    </button>
-                  ))}
+                      >
+                        {/* Cropped Front-View Pixel Art Sprite Thumbnail (frame 0 of 4-frame 128x32 strip) */}
+                        <span
+                          className="block h-12 w-12 shrink-0 rounded-xl bg-[#FFFDF9]"
+                          style={{
+                            backgroundImage: `url(${spriteUrl})`,
+                            backgroundSize: '192px 48px',
+                            backgroundPosition: '0px 0px',
+                            backgroundRepeat: 'no-repeat',
+                            imageRendering: 'pixelated',
+                          }}
+                        />
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-bold text-[#1D2440]">
+                            {preset.label}
+                          </div>
+                          <div className="truncate text-[11px] font-medium text-[#5B6384]">
+                            {preset.subtitle}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* Pet Name */}
+              {/* 3 Signature Outfit Colors (Blue, Green, Red) */}
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1.5">
+                <div className="mb-2 text-[13px] font-bold text-[#1D2440]">
+                  Outfit Color
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {PIXEL_OUTFIT_TONES.map((tone) => {
+                    const selected = config.outfitTone === tone.id;
+                    return (
+                      <button
+                        key={tone.id}
+                        type="button"
+                        onClick={() => selectTone(tone.id)}
+                        className={`flex min-h-[44px] items-center justify-center gap-2 rounded-2xl px-3 py-2 text-xs font-bold transition-colors ${
+                          selected
+                            ? 'bg-[#E4E1FD] text-[#382EB8] ring-2 ring-[#5A4FE8]'
+                            : 'bg-[#F7F4EC] text-[#1D2440] hover:bg-[#F2F1FE]'
+                        }`}
+                      >
+                        <span
+                          className="h-4 w-4 rounded-full border border-[#1D2440]/20"
+                          style={{ backgroundColor: tone.hex }}
+                        />
+                        <span>{tone.label.split(' ')[1]}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'pet' && (
+            <div className="flex flex-col gap-4">
+              <div>
+                <div className="mb-2 text-[13px] font-bold text-[#1D2440]">
+                  Choose Pet Companion
+                </div>
+                <div className="divide-y divide-[#1D2440]/[0.07]">
+                  {PETS.map((p) => {
+                    const selected = config.petSpecies === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setConfig({ ...config, petSpecies: p.id })}
+                        className={`flex w-full items-center justify-between py-3 px-2 text-left rounded-xl transition-colors ${
+                          selected ? 'bg-[#F2F1FE]' : 'hover:bg-[#F7F4EC]'
+                        }`}
+                      >
+                        <div>
+                          <div className="text-sm font-bold text-[#1D2440]">{p.label}</div>
+                          <div className="text-xs font-medium text-[#5B6384]">{p.tagline}</div>
+                        </div>
+                        {selected && <Check className="h-5 w-5 text-[#5A4FE8]" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="pixel-pet-name-input"
+                  className="mb-1 block text-[13px] font-bold text-[#1D2440]"
+                >
                   Pet Name
                 </label>
                 <input
+                  id="pixel-pet-name-input"
                   type="text"
                   value={config.petName}
                   maxLength={16}
                   onChange={(e) => setConfig({ ...config, petName: e.target.value })}
-                  placeholder="Companion Name"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-[#5A4FE8]"
+                  placeholder="e.g. Mochi"
+                  className="min-h-[44px] w-full rounded-2xl bg-[#F7F4EC] px-3.5 text-sm font-medium text-[#1D2440] border border-[#1D2440]/10 focus:outline-none focus:border-[#5A4FE8]"
                 />
               </div>
             </div>
           )}
         </div>
 
-        {/* Footer Actions */}
-        <div className="p-4 border-t border-slate-100 flex items-center justify-between bg-slate-50">
+        {/* Footer Primary CTA */}
+        <div className="flex items-center gap-2.5 border-t border-[#1D2440]/[0.07] px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
           <button
+            type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200 transition-colors"
+            className="min-h-[44px] rounded-2xl bg-[#F7F4EC] px-4 text-sm font-bold text-[#1D2440] hover:bg-[#E4E1FD]"
           >
             Cancel
           </button>
-
           <button
+            type="button"
             onClick={handleSave}
-            className="px-6 py-2 rounded-xl text-xs font-bold bg-[#5A4FE8] text-white shadow-md hover:bg-[#4D42D0] active:scale-95 transition-all flex items-center gap-1.5"
+            className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-[#5A4FE8] px-5 text-sm font-bold text-white hover:bg-[#483DD4] active:scale-[0.98]"
           >
-            <Check className="w-4 h-4" />
-            <span>Save & Explore Campus</span>
+            <Check className="h-4 w-4" />
+            <span>Looks good</span>
           </button>
         </div>
       </div>

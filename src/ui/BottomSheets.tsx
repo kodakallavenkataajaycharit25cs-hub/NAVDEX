@@ -114,7 +114,7 @@ export const BottomSheets: React.FC = () => {
             aria-modal="true"
             aria-label={`Campus ${activeSheet} sheet`}
             style={{ overscrollBehavior: 'contain' }}
-            className="pointer-events-auto relative z-10 mx-auto w-full max-w-[430px] max-h-[82dvh] overflow-y-auto rounded-t-[28px] bg-[#FFFDF9] px-5 pb-6 pt-3.5 shadow-sheet border-t border-[#1D2440]/10"
+            className="pointer-events-auto relative z-10 mx-auto w-full max-w-[430px] max-h-[82dvh] overflow-y-auto rounded-t-[28px] bg-[#FFFDF9] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] pt-3.5 shadow-sheet border-t border-[#1D2440]/10"
           >
             {/* Drag Handle Pill */}
             <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-[#1D2440]/15" />
@@ -139,7 +139,7 @@ export const BottomSheets: React.FC = () => {
                 type="button"
                 onClick={() => setActiveSheet('none')}
                 aria-label="Close destination card"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F4F1EA] text-[#525B7A] hover:text-[#1D2440]"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F4F1EA] text-[#525B7A] hover:text-[#1D2440]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -223,7 +223,7 @@ export const BottomSheets: React.FC = () => {
                   type="button"
                   onClick={() => setActiveSheet('none')}
                   aria-label="Close search"
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F4F1EA] text-[#525B7A]"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F4F1EA] text-[#525B7A]"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -336,7 +336,7 @@ export const BottomSheets: React.FC = () => {
                 type="button"
                 onClick={() => setActiveSheet('none')}
                 aria-label="Close menu"
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F4F1EA] text-[#525B7A]"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F4F1EA] text-[#525B7A]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -428,7 +428,7 @@ export const BottomSheets: React.FC = () => {
                 type="button"
                 onClick={() => setActiveSheet('none')}
                 aria-label="Close events"
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F4F1EA] text-[#525B7A]"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F4F1EA] text-[#525B7A]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -494,7 +494,7 @@ export const BottomSheets: React.FC = () => {
                 type="button"
                 onClick={() => setActiveSheet('none')}
                 aria-label="Close location picker"
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F4F1EA] text-[#525B7A]"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F4F1EA] text-[#525B7A]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -552,7 +552,7 @@ export const BottomSheets: React.FC = () => {
                 type="button"
                 onClick={() => setActiveSheet('none')}
                 aria-label="Close settings"
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F4F1EA] text-[#525B7A]"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F4F1EA] text-[#525B7A]"
               >
                 <X className="h-4 w-4" />
               </button>

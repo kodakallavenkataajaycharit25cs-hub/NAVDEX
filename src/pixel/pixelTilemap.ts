@@ -1,11 +1,66 @@
-import { GbaTileAtlas } from './gbaTileAtlas';
-
 export const TILE_SIZE = 16;
-export const MAP_WIDTH_TILES = 124;
-export const MAP_HEIGHT_TILES = 144;
 
-export const CAMPUS_TILE_ORIGIN_X = 78;
-export const CAMPUS_TILE_ORIGIN_Y = 12;
+// Final World Design 2x map logical dimensions (public/assets/campus-world-map.webp is 2896x2172 @2x)
+export const WORLD_MAP_WIDTH = 1448;
+export const WORLD_MAP_HEIGHT = 1086;
+export const WORLD_MAP_IMAGE_URL = '/assets/campus-world-map.webp';
+export const MAX_MAP_ZOOM = 2.8;
+
+// Case 003: Enforce cover-fit minimum zoom so empty background margins never appear around the map on laptop or mobile
+export function computeMinCoverZoom(
+  screenW: number,
+  screenH: number,
+  mapW = WORLD_MAP_WIDTH,
+  mapH = WORLD_MAP_HEIGHT
+): number {
+  if (screenW <= 0 || screenH <= 0) return 1;
+  return Math.max(screenW / mapW, screenH / mapH);
+}
+
+// Case 003: Responsive default zoom — enlarged full-bleed on laptop, crisp fit on mobile portrait & landscape
+export function computeInitialMapZoom(
+  screenW: number,
+  screenH: number,
+  mapW = WORLD_MAP_WIDTH,
+  mapH = WORLD_MAP_HEIGHT
+): number {
+  const minCover = computeMinCoverZoom(screenW, screenH, mapW, mapH);
+  if (screenW < 640) {
+    return Math.min(MAX_MAP_ZOOM, Math.max(minCover, 1.05));
+  }
+  if (screenH < 500) {
+    // Mobile landscape: keep enough vertical context visible above/below HUD
+    return Math.min(MAX_MAP_ZOOM, Math.max(minCover, 0.95));
+  }
+  return Math.min(MAX_MAP_ZOOM, Math.max(minCover * 1.05, 1.35));
+}
+
+// Case 003: Clamp world container translation and zoom so map always covers 100% of the viewport
+export function computeClampedWorldPosition(
+  screenW: number,
+  screenH: number,
+  camX: number,
+  camY: number,
+  zoom: number,
+  mapW = WORLD_MAP_WIDTH,
+  mapH = WORLD_MAP_HEIGHT
+): { x: number; y: number; effectiveZoom: number } {
+  const minZoom = computeMinCoverZoom(screenW, screenH, mapW, mapH);
+  const effectiveZoom = Math.min(MAX_MAP_ZOOM, Math.max(minZoom, zoom));
+  const mapScaledW = mapW * effectiveZoom;
+  const mapScaledH = mapH * effectiveZoom;
+  const rawX = screenW / 2 - camX * effectiveZoom;
+  const rawY = screenH / 2 - camY * effectiveZoom;
+  const x = Math.min(0, Math.max(screenW - mapScaledW, rawX));
+  const y = Math.min(0, Math.max(screenH - mapScaledH, rawY));
+  return { x: Math.round(x), y: Math.round(y), effectiveZoom };
+}
+
+export const MAP_WIDTH_TILES = Math.ceil(WORLD_MAP_WIDTH / TILE_SIZE);
+export const MAP_HEIGHT_TILES = Math.ceil(WORLD_MAP_HEIGHT / TILE_SIZE);
+
+export const CAMPUS_TILE_ORIGIN_X = 57;
+export const CAMPUS_TILE_ORIGIN_Y = 7;
 export const METRES_PER_TILE = 2.0;
 
 export function worldToTile(worldX: number, worldZ: number): { tx: number; ty: number; px: number; py: number } {
@@ -30,16 +85,28 @@ export function pixelToWorld(px: number, py: number): { x: number; z: number } {
 export interface PixelBuildingDef {
   id: string;
   name: string;
+  shortLabel: string;
+  category: 'engineering' | 'academic' | 'hostel' | 'admin' | 'sports' | 'facility';
   tagline: string;
+  /** Exact pixel bounding box on campus-world-map.jpg (1424 x 1105) */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Exact walkable yellow-road entrance point in pixels */
+  entranceX: number;
+  entranceY: number;
+  /** Nearest road-graph node ID for zero-clipping A* navigation */
+  roadNodeId: string;
+  /** Accent roof/category color matching DESIGN.md tokens */
+  color: string;
+  /** Tile-space convenience accessors */
   tx: number;
   ty: number;
   wTiles: number;
   hTiles: number;
-  color: string;
-  icon: string;
   entranceTx: number;
   entranceTy: number;
-  roofStyle?: 'hip' | 'peaked' | 'flat';
 }
 
 export interface CollisionBox {
@@ -49,313 +116,696 @@ export interface CollisionBox {
   maxY: number;
 }
 
-export const PIXEL_BUILDINGS: PixelBuildingDef[] = [
-  // MAIN GATE
+interface RawBuildingDef {
+  id: string;
+  name: string;
+  shortLabel: string;
+  category: PixelBuildingDef['category'];
+  tagline: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  entranceX: number;
+  entranceY: number;
+  roadNodeId: string;
+  color: string;
+}
+
+const RAW_PIXEL_BUILDINGS: RawBuildingDef[] = [
   {
     id: 'GATE',
-    name: 'Campus Main Gate',
-    tagline: 'Main security arch and arrival avenue',
-    tx: 72,
-    ty: 4,
-    wTiles: 12,
-    hTiles: 4,
-    color: '#059669',
-    icon: '⛩️',
-    entranceTx: 78,
-    entranceTy: 10,
-    roofStyle: 'hip',
+    name: 'Main Gate',
+    shortLabel: 'Main Gate',
+    category: 'admin',
+    tagline: 'Campus entrance arch & welcome avenue',
+    x: 876,
+    y: 30,
+    w: 108,
+    h: 62,
+    entranceX: 948,
+    entranceY: 104,
+    roadNodeId: 'N_GATE',
+    color: '#FFC9B0',
   },
-
-  // CENTER BLOCKS (Admin, Gallery with nested Amphi, Audi, Library, SIC)
   {
     id: 'ADM',
     name: 'Admin Block',
-    tagline: 'Central administration & admissions office',
-    tx: 36,
-    ty: 26,
-    wTiles: 28,
-    hTiles: 7,
-    color: '#E11D48',
-    icon: '🏛️',
-    entranceTx: 50,
-    entranceTy: 34,
-    roofStyle: 'hip',
+    shortLabel: 'Admin',
+    category: 'admin',
+    tagline: 'Central administration, admissions & campus office',
+    x: 690,
+    y: 80,
+    w: 244,
+    h: 114,
+    entranceX: 956,
+    entranceY: 152,
+    roadNodeId: 'N_ADM_EAST',
+    color: '#FFC9B0',
   },
   {
-    id: 'GAL',
-    name: 'Galileo Gallery Block',
-    tagline: 'Design exhibition studios & art critique courtyard',
-    tx: 32,
-    ty: 39,
-    wTiles: 36,
-    hTiles: 18,
-    color: '#0284C7',
-    icon: '🎨',
-    entranceTx: 50,
-    entranceTy: 59,
-    roofStyle: 'hip',
+    id: 'CANTEEN',
+    name: 'Campus Canteen',
+    shortLabel: 'Canteen',
+    category: 'facility',
+    tagline: 'Main campus café, filter coffee, snacks & student dining',
+    x: 992,
+    y: 86,
+    w: 146,
+    h: 72,
+    entranceX: 956,
+    entranceY: 128,
+    roadNodeId: 'N_CANTEEN_W',
+    color: '#FFE59A',
   },
   {
-    id: 'AT',
-    name: 'Open Amphitheatre',
-    tagline: 'Tiered acoustic arena nested inside Gallery courtyard',
-    tx: 42,
-    ty: 44,
-    wTiles: 16,
-    hTiles: 9,
-    color: '#7C3AED',
-    icon: '🎭',
-    entranceTx: 50,
-    entranceTy: 54,
+    id: 'BASKETBALL',
+    name: 'Basketball Court',
+    shortLabel: 'Basketball',
+    category: 'sports',
+    tagline: 'Outdoor full-court campus basketball arena',
+    x: 984,
+    y: 162,
+    w: 156,
+    h: 192,
+    entranceX: 956,
+    entranceY: 260,
+    roadNodeId: 'N_BBALL_W',
+    color: '#B7E8D2',
   },
   {
-    id: 'AUDI',
-    name: 'Main Auditorium',
-    tagline: 'Grand symposium hall for keynotes & fests',
-    tx: 50,
-    ty: 68,
-    wTiles: 18,
-    hTiles: 11,
-    color: '#D97706',
-    icon: '🎙️',
-    entranceTx: 59,
-    entranceTy: 81,
-    roofStyle: 'hip',
+    id: 'G_HOSTEL',
+    name: 'Girls Hostel',
+    shortLabel: 'G. Hostel',
+    category: 'hostel',
+    tagline: 'North-west women’s residence wing',
+    x: 372,
+    y: 84,
+    w: 120,
+    h: 64,
+    entranceX: 432,
+    entranceY: 236,
+    roadNodeId: 'N_GH_SOUTH',
+    color: '#C9BFFF',
   },
-  {
-    id: 'LIB',
-    name: 'Central Library',
-    tagline: 'Quiet reading sanctuaries & digital research suites',
-    tx: 44,
-    ty: 92,
-    wTiles: 26,
-    hTiles: 12,
-    color: '#4F46E5',
-    icon: '📚',
-    entranceTx: 57,
-    entranceTy: 105,
-    roofStyle: 'hip',
-  },
-  {
-    id: 'SIC',
-    name: 'Student Innovation Center (SIC)',
-    tagline: 'Incubation maker space & robotics workspace',
-    tx: 46,
-    ty: 106,
-    wTiles: 22,
-    hTiles: 5,
-    color: '#059669',
-    icon: '💡',
-    entranceTx: 57,
-    entranceTy: 112,
-    roofStyle: 'flat',
-  },
-
-  // LEFT COLUMN BLOCKS (ECE, COE, IT, CSE, CIVIL, AIML, HOSTEL, SCHOOL)
   {
     id: 'ECE',
     name: 'ECE Block',
-    tagline: 'Electronics & Communication laboratories',
-    tx: 10,
-    ty: 12,
-    wTiles: 11,
-    hTiles: 8,
-    color: '#EA580C',
-    icon: '📡',
-    entranceTx: 16,
-    entranceTy: 21,
-    roofStyle: 'peaked',
-  },
-  {
-    id: 'COE',
-    name: 'COE Block',
-    tagline: 'Center of Excellence in High-Tech Research',
-    tx: 10,
-    ty: 24,
-    wTiles: 11,
-    hTiles: 9,
-    color: '#2563EB',
-    icon: '🔬',
-    entranceTx: 16,
-    entranceTy: 34,
-    roofStyle: 'peaked',
-  },
-  {
-    id: 'IT',
-    name: 'IT Block',
-    tagline: 'Information Technology & Cloud Systems wing',
-    tx: 10,
-    ty: 44,
-    wTiles: 12,
-    hTiles: 12,
-    color: '#0284C7',
-    icon: '💻',
-    entranceTx: 16,
-    entranceTy: 58,
-    roofStyle: 'hip',
+    shortLabel: 'ECE',
+    category: 'engineering',
+    tagline: 'Electronics & Communication Engineering labs',
+    x: 510,
+    y: 92,
+    w: 138,
+    h: 64,
+    entranceX: 666,
+    entranceY: 126,
+    roadNodeId: 'N_ECE_EAST',
+    color: '#BFE0FF',
   },
   {
     id: 'CSE',
     name: 'CSE Block',
-    tagline: 'Computer Science & Software Development labs',
-    tx: 26,
-    ty: 64,
-    wTiles: 16,
-    hTiles: 8,
-    color: '#1D4ED8',
-    icon: '🖥️',
-    entranceTx: 34,
-    entranceTy: 73,
-    roofStyle: 'hip',
+    shortLabel: 'CSE',
+    category: 'engineering',
+    tagline: 'Computer Science & Software Engineering labs',
+    x: 378,
+    y: 156,
+    w: 238,
+    h: 66,
+    entranceX: 496,
+    entranceY: 236,
+    roadNodeId: 'N_CSE_SOUTH',
+    color: '#BFE0FF',
   },
   {
-    id: 'CIVIL',
-    name: 'Civil Engineering Block',
-    tagline: 'Surveying, material mechanics & construction studio',
-    tx: 28,
-    ty: 78,
-    wTiles: 12,
-    hTiles: 11,
-    color: '#D97706',
-    icon: '📐',
-    entranceTx: 34,
-    entranceTy: 90,
-    roofStyle: 'peaked',
+    id: 'BOYS_HOSTEL',
+    name: 'Boys Hostel',
+    shortLabel: 'B. Hostel',
+    category: 'hostel',
+    tagline: 'West campus student residence & common rooms',
+    x: 348,
+    y: 254,
+    w: 58,
+    h: 218,
+    entranceX: 424,
+    entranceY: 312,
+    roadNodeId: 'N_BH_MID_E',
+    color: '#C9BFFF',
   },
   {
     id: 'AIML',
-    name: 'AI & Data Science Block',
-    tagline: 'Neural network training & machine intelligence labs',
-    tx: 28,
-    ty: 94,
-    wTiles: 12,
-    hTiles: 11,
-    color: '#7C3AED',
-    icon: '🤖',
-    entranceTx: 34,
-    entranceTy: 106,
-    roofStyle: 'hip',
+    name: 'AI/ML Block',
+    shortLabel: 'AI/ML',
+    category: 'engineering',
+    tagline: 'Artificial Intelligence & Machine Learning studios',
+    x: 444,
+    y: 252,
+    w: 154,
+    h: 60,
+    entranceX: 520,
+    entranceY: 236,
+    roadNodeId: 'N_AIML_NORTH',
+    color: '#BFE0FF',
   },
   {
-    id: 'HOSTEL',
-    name: 'Student Residence Hostel',
-    tagline: 'Campus living dorms, rec room & student dining',
-    tx: 8,
-    ty: 98,
-    wTiles: 14,
-    hTiles: 9,
-    color: '#BE123C',
-    icon: '🏠',
-    entranceTx: 15,
-    entranceTy: 108,
-    roofStyle: 'peaked',
+    id: 'ARC',
+    name: 'Architecture Block',
+    shortLabel: 'Architecture',
+    category: 'engineering',
+    tagline: 'School of Architecture drafting halls & design labs',
+    x: 444,
+    y: 334,
+    w: 156,
+    h: 60,
+    entranceX: 424,
+    entranceY: 368,
+    roadNodeId: 'N_ARC_WEST',
+    color: '#BFE0FF',
   },
   {
-    id: 'SCHOOL',
-    name: 'Campus Model School',
-    tagline: 'Experimental academy & school department',
-    tx: 8,
-    ty: 118,
-    wTiles: 18,
-    hTiles: 8,
-    color: '#0D9488',
-    icon: '🎒',
-    entranceTx: 17,
-    entranceTy: 127,
-    roofStyle: 'hip',
+    id: 'FIRST_GRADE',
+    name: 'First Grade College',
+    shortLabel: 'First Grade Clg',
+    category: 'academic',
+    tagline: 'First Grade undergraduate classrooms & faculty wing',
+    x: 444,
+    y: 418,
+    w: 156,
+    h: 60,
+    entranceX: 520,
+    entranceY: 492,
+    roadNodeId: 'N_FG_SOUTH',
+    color: '#C9BFFF',
   },
-
-  // RIGHT COLUMN BLOCKS (MECH, MBA, PU, TEMPLE, GROUND)
+  {
+    id: 'NB',
+    name: 'New Block (NB)',
+    shortLabel: 'NB',
+    category: 'academic',
+    tagline: 'New Academic Block, library suites & lecture halls',
+    x: 626,
+    y: 254,
+    w: 62,
+    h: 234,
+    entranceX: 612,
+    entranceY: 370,
+    roadNodeId: 'N_NB_WEST',
+    color: '#C9BFFF',
+  },
+  {
+    id: 'GAL',
+    name: 'Gallery & Amphitheatre',
+    shortLabel: 'Gallery',
+    category: 'academic',
+    tagline: 'Open-air circular amphitheatre & landscaped court',
+    x: 692,
+    y: 198,
+    w: 248,
+    h: 318,
+    entranceX: 1018,
+    entranceY: 360,
+    roadNodeId: 'N_EAST_N',
+    color: '#C9BFFF',
+  },
+  {
+    id: 'ARCH_STUDIO',
+    name: 'Architecture Courtyard',
+    shortLabel: 'Arch Studio',
+    category: 'academic',
+    tagline: 'Architecture design studios, model workshop & courtyard',
+    x: 390,
+    y: 502,
+    w: 224,
+    h: 226,
+    entranceX: 500,
+    entranceY: 746,
+    roadNodeId: 'N_AS_SOUTH',
+    color: '#C9BFFF',
+  },
+  {
+    id: 'AUDI',
+    name: 'Auditorium',
+    shortLabel: 'Auditorium',
+    category: 'academic',
+    tagline: 'Main auditorium, stage hall & courtyard lawn',
+    x: 650,
+    y: 538,
+    w: 308,
+    h: 190,
+    entranceX: 780,
+    entranceY: 746,
+    roadNodeId: 'N_AUDI_SOUTH',
+    color: '#C9BFFF',
+  },
   {
     id: 'ME',
-    name: 'Mechanical Block',
-    tagline: 'Workshops, CNC machining & thermal power labs',
-    tx: 88,
-    ty: 18,
-    wTiles: 13,
-    hTiles: 13,
-    color: '#DC2626', // Pokémon Center Red!
-    icon: '⚙️',
-    entranceTx: 86,
-    entranceTy: 25,
-    roofStyle: 'hip',
+    name: 'Mech Block',
+    shortLabel: 'Mech',
+    category: 'engineering',
+    tagline: 'Mechanical Engineering workshops & CAD labs',
+    x: 1086,
+    y: 368,
+    w: 88,
+    h: 144,
+    entranceX: 1018,
+    entranceY: 438,
+    roadNodeId: 'N_ME_WEST',
+    color: '#BFE0FF',
   },
   {
     id: 'MBA',
     name: 'MBA Block',
-    tagline: 'Management amphitheatre, finance & analytics',
-    tx: 89,
-    ty: 38,
-    wTiles: 12,
-    hTiles: 13,
-    color: '#1E3A8A',
-    icon: '💼',
-    entranceTx: 87,
-    entranceTy: 45,
-    roofStyle: 'hip',
+    shortLabel: 'MBA',
+    category: 'academic',
+    tagline: 'School of Management & seminar halls',
+    x: 1086,
+    y: 512,
+    w: 92,
+    h: 218,
+    entranceX: 1018,
+    entranceY: 618,
+    roadNodeId: 'N_MBA_WEST',
+    color: '#C9BFFF',
   },
   {
     id: 'PU',
-    name: 'Pre-University Wing (PU)',
-    tagline: 'Junior college lecture halls & science laboratories',
-    tx: 90,
-    ty: 60,
-    wTiles: 12,
-    hTiles: 15,
-    color: '#4338CA',
-    icon: '📖',
-    entranceTx: 88,
-    entranceTy: 68,
-    roofStyle: 'peaked',
+    name: 'PU Block',
+    shortLabel: 'PU',
+    category: 'academic',
+    tagline: 'Pre-University wing & science classrooms',
+    x: 1086,
+    y: 730,
+    w: 86,
+    h: 184,
+    entranceX: 1018,
+    entranceY: 820,
+    roadNodeId: 'N_PU_WEST',
+    color: '#C9BFFF',
   },
   {
-    id: 'TEMP',
-    name: 'Campus Temple',
-    tagline: 'Sacred stone shrine & peaceful meditation garden',
-    tx: 98,
-    ty: 82,
-    wTiles: 13,
-    hTiles: 12,
-    color: '#C2410C',
-    icon: '🛕',
-    entranceTx: 96,
-    entranceTy: 94,
-    roofStyle: 'peaked',
+    id: 'CRICKET',
+    name: 'Cricket Ground',
+    shortLabel: 'Cricket',
+    category: 'sports',
+    tagline: 'Campus cricket pitch, nets & pavilion',
+    x: 114,
+    y: 768,
+    w: 342,
+    h: 274,
+    entranceX: 372,
+    entranceY: 746,
+    roadNodeId: 'N_AS_SW',
+    color: '#B7E8D2',
   },
   {
-    id: 'GROUND',
-    name: 'Campus Sports Ground',
-    tagline: 'Athletic track, soccer turf & cricket stadium',
-    tx: 88,
-    ty: 106,
-    wTiles: 28,
-    hTiles: 15,
-    color: '#15803D',
-    icon: '⚽',
-    entranceTx: 96,
-    entranceTy: 104,
+    id: 'FOOTBALL',
+    name: 'Football Field',
+    shortLabel: 'Football',
+    category: 'sports',
+    tagline: 'Full-size green turf football pitch',
+    x: 458,
+    y: 764,
+    w: 192,
+    h: 286,
+    entranceX: 554,
+    entranceY: 746,
+    roadNodeId: 'N_FB_NORTH',
+    color: '#B7E8D2',
+  },
+  {
+    id: 'PARKING',
+    name: 'Campus Parking',
+    shortLabel: 'Parking',
+    category: 'facility',
+    tagline: 'Student & visitor parking bay',
+    x: 774,
+    y: 762,
+    w: 222,
+    h: 192,
+    entranceX: 884,
+    entranceY: 746,
+    roadNodeId: 'N_PARK_NORTH',
+    color: '#FFE59A',
   },
 ];
 
-export const SOLID_COLLISION_BOXES: CollisionBox[] = [];
+export const PIXEL_BUILDINGS: PixelBuildingDef[] = RAW_PIXEL_BUILDINGS.map((b) => ({
+  ...b,
+  tx: Math.round(b.x / TILE_SIZE),
+  ty: Math.round(b.y / TILE_SIZE),
+  wTiles: Math.max(1, Math.round(b.w / TILE_SIZE)),
+  hTiles: Math.max(1, Math.round(b.h / TILE_SIZE)),
+  entranceTx: Math.round(b.entranceX / TILE_SIZE),
+  entranceTy: Math.round(b.entranceY / TILE_SIZE),
+}));
 
-PIXEL_BUILDINGS.forEach((b) => {
-  if (b.id === 'GROUND' || b.id === 'AT') return;
+export const PIXEL_BUILDINGS_BY_ID: Record<string, PixelBuildingDef> = Object.fromEntries(
+  PIXEL_BUILDINGS.map((b) => [b.id, b])
+);
 
-  const minX = b.tx * TILE_SIZE + 2;
-  const minY = b.ty * TILE_SIZE + 4;
-  const maxX = (b.tx + b.wTiles) * TILE_SIZE - 2;
-  const maxY = (b.ty + b.hTiles) * TILE_SIZE - 2;
-  SOLID_COLLISION_BOXES.push({ minX, minY, maxX, maxY });
-});
+/**
+ * Maps any global CAMPUS_PLACES ID or legacy pixel ID onto the 21 buildings of campus-world-map.webp.
+ */
+const BUILDING_ALIAS_MAP: Record<string, string> = {
+  GATE: 'GATE',
+  ADM: 'ADM',
+  TEMP: 'ADM',
+  CANTEEN: 'CANTEEN',
+  C1: 'CANTEEN',
+  C2: 'CANTEEN',
+  C3: 'CANTEEN',
+  BASKETBALL: 'BASKETBALL',
+  G_HOSTEL: 'G_HOSTEL',
+  ECE: 'ECE',
+  E1: 'ECE',
+  COE: 'ECE',
+  CSE: 'CSE',
+  BOYS_HOSTEL: 'BOYS_HOSTEL',
+  HOSTEL: 'BOYS_HOSTEL',
+  AIML: 'AIML',
+  CYBER: 'AIML',
+  IT: 'AIML',
+  SIC: 'AIML',
+  ARC: 'ARC',
+  FIRST_GRADE: 'FIRST_GRADE',
+  EVENING_CLG: 'FIRST_GRADE',
+  CIVIL: 'FIRST_GRADE',
+  NB: 'NB',
+  LIB: 'NB',
+  X1: 'NB',
+  PIV: 'NB',
+  GAL: 'GAL',
+  AT: 'GAL',
+  ARCH_STUDIO: 'ARCH_STUDIO',
+  SCHOOL: 'ARCH_STUDIO',
+  S1: 'ARCH_STUDIO',
+  AUDI: 'AUDI',
+  ME: 'ME',
+  MBA: 'MBA',
+  PU: 'PU',
+  J1: 'PU',
+  J2: 'PU',
+  J3: 'AUDI',
+  CRICKET: 'CRICKET',
+  GROUND: 'CRICKET',
+  FOOTBALL: 'FOOTBALL',
+  PARKING: 'PARKING',
+  T1: 'PARKING',
+};
 
-export function isPositionBlocked(px: number, py: number, radius = 5): boolean {
-  const margin = 16;
+export function resolvePixelBuildingId(placeId: string | null | undefined): string | null {
+  if (!placeId) return null;
+  if (PIXEL_BUILDINGS_BY_ID[placeId]) return placeId;
+  return BUILDING_ALIAS_MAP[placeId] ?? null;
+}
+
+export function getPixelBuilding(placeId: string | null | undefined): PixelBuildingDef | null {
+  const resolved = resolvePixelBuildingId(placeId);
+  return resolved ? PIXEL_BUILDINGS_BY_ID[resolved] ?? null : null;
+}
+
+// =========================================================================
+// Exact Yellow-Road Graph on campus-world-map.webp (1448 x 1086 logical)
+// Every node & edge sits strictly on the walkable sandy avenues (0 clipping).
+// =========================================================================
+
+export interface PixelRoadNode {
+  id: string;
+  x: number;
+  y: number;
+}
+
+export const PIXEL_ROAD_NODES: Record<string, PixelRoadNode> = {
+  N_GATE:       { id: 'N_GATE',       x: 948,  y: 104 },
+  N_CANTEEN_NW: { id: 'N_CANTEEN_NW', x: 956,  y: 104 },
+  N_CANTEEN_W:  { id: 'N_CANTEEN_W',  x: 956,  y: 128 },
+  N_ADM_EAST:   { id: 'N_ADM_EAST',   x: 956,  y: 152 },
+  N_BBALL_W:    { id: 'N_BBALL_W',    x: 956,  y: 260 },
+  N_BBALL_SW:   { id: 'N_BBALL_SW',   x: 956,  y: 354 },
+  N_EAST_N:     { id: 'N_EAST_N',     x: 1018, y: 360 },
+  N_ME_WEST:    { id: 'N_ME_WEST',    x: 1018, y: 438 },
+  N_AUDI_NE:    { id: 'N_AUDI_NE',    x: 1018, y: 526 },
+  N_MBA_WEST:   { id: 'N_MBA_WEST',   x: 1018, y: 618 },
+  N_EAST_BOT:   { id: 'N_EAST_BOT',   x: 1018, y: 746 },
+  N_PU_WEST:    { id: 'N_PU_WEST',    x: 1018, y: 820 },
+  N_EAST_SW:    { id: 'N_EAST_SW',    x: 1018, y: 960 },
+
+  N_FAR_SE:     { id: 'N_FAR_SE',     x: 1236, y: 960 },
+  N_FAR_MID:    { id: 'N_FAR_MID',    x: 1236, y: 600 },
+  N_FAR_NE:     { id: 'N_FAR_NE',     x: 1236, y: 248 },
+  N_CANTEEN_SE: { id: 'N_CANTEEN_SE', x: 1152, y: 248 },
+  N_CANTEEN_NE: { id: 'N_CANTEEN_NE', x: 1152, y: 118 },
+  N_BBALL_SE:   { id: 'N_BBALL_SE',   x: 1152, y: 356 },
+
+  N_ECE_EAST:   { id: 'N_ECE_EAST',   x: 666,  y: 126 },
+  N_CSE_EAST:   { id: 'N_CSE_EAST',   x: 666,  y: 236 },
+  N_NB_NORTH:   { id: 'N_NB_NORTH',   x: 612,  y: 236 },
+  N_AIML_NORTH: { id: 'N_AIML_NORTH', x: 520,  y: 236 },
+  N_CSE_SOUTH:  { id: 'N_CSE_SOUTH',  x: 496,  y: 236 },
+  N_GH_SOUTH:   { id: 'N_GH_SOUTH',   x: 432,  y: 236 },
+  N_BH_EAST:    { id: 'N_BH_EAST',    x: 424,  y: 236 },
+  N_BH_MID_E:   { id: 'N_BH_MID_E',   x: 424,  y: 312 },
+  N_ARC_WEST:   { id: 'N_ARC_WEST',   x: 424,  y: 368 },
+  N_BH_SE:      { id: 'N_BH_SE',      x: 424,  y: 492 },
+  N_FG_SOUTH:   { id: 'N_FG_SOUTH',   x: 520,  y: 492 },
+  N_NB_WEST:    { id: 'N_NB_WEST',    x: 612,  y: 370 },
+  N_NB_SW:      { id: 'N_NB_SW',      x: 612,  y: 492 },
+  N_AS_NW:      { id: 'N_AS_NW',      x: 372,  y: 492 },
+  N_AS_SW:      { id: 'N_AS_SW',      x: 372,  y: 746 },
+  N_AS_NE:      { id: 'N_AS_NE',      x: 632,  y: 492 },
+  N_AUDI_NW:    { id: 'N_AUDI_NW',    x: 632,  y: 526 },
+  N_AS_SE:      { id: 'N_AS_SE',      x: 632,  y: 746 },
+
+  N_AS_SOUTH:   { id: 'N_AS_SOUTH',   x: 500,  y: 746 },
+  N_FB_NORTH:   { id: 'N_FB_NORTH',   x: 554,  y: 746 },
+  N_AUDI_SOUTH: { id: 'N_AUDI_SOUTH', x: 780,  y: 746 },
+  N_PARK_NORTH: { id: 'N_PARK_NORTH', x: 884,  y: 746 },
+};
+
+export const PIXEL_ROAD_EDGES: Array<[string, string]> = [
+  // Main Gate -> Canteen / Basketball / East Spine
+  ['N_GATE', 'N_CANTEEN_NW'],
+  ['N_CANTEEN_NW', 'N_CANTEEN_W'],
+  ['N_CANTEEN_W', 'N_ADM_EAST'],
+  ['N_ADM_EAST', 'N_BBALL_W'],
+  ['N_BBALL_W', 'N_BBALL_SW'],
+  ['N_BBALL_SW', 'N_EAST_N'],
+  ['N_EAST_N', 'N_BBALL_SE'],
+  ['N_BBALL_SE', 'N_CANTEEN_SE'],
+  ['N_CANTEEN_SE', 'N_CANTEEN_NE'],
+  ['N_CANTEEN_SE', 'N_FAR_NE'],
+
+  // Central-East Main Avenue (straight x = 1018)
+  ['N_EAST_N', 'N_ME_WEST'],
+  ['N_ME_WEST', 'N_AUDI_NE'],
+  ['N_AUDI_NE', 'N_MBA_WEST'],
+  ['N_MBA_WEST', 'N_EAST_BOT'],
+  ['N_EAST_BOT', 'N_PU_WEST'],
+  ['N_PU_WEST', 'N_EAST_SW'],
+  ['N_EAST_SW', 'N_FAR_SE'],
+
+  // Far-East Scenic Loop (east of Mech / MBA / PU)
+  ['N_FAR_NE', 'N_FAR_MID'],
+  ['N_FAR_MID', 'N_FAR_SE'],
+
+  // Central East-West Connector (between Gallery & Auditorium)
+  ['N_AUDI_NW', 'N_AUDI_NE'],
+
+  // South Main Avenue (Cricket -> Football -> Arch Studio -> Audi -> Parking -> East)
+  ['N_AS_SW', 'N_AS_SOUTH'],
+  ['N_AS_SOUTH', 'N_FB_NORTH'],
+  ['N_FB_NORTH', 'N_AS_SE'],
+  ['N_AS_SE', 'N_AUDI_SOUTH'],
+  ['N_AUDI_SOUTH', 'N_PARK_NORTH'],
+  ['N_PARK_NORTH', 'N_EAST_BOT'],
+
+  // West & North-West Academic Grid (ECE / CSE / AI-ML / Architecture / First Grade / NB / Hostels)
+  ['N_ECE_EAST', 'N_CSE_EAST'],
+  ['N_CSE_EAST', 'N_NB_NORTH'],
+  ['N_NB_NORTH', 'N_AIML_NORTH'],
+  ['N_AIML_NORTH', 'N_CSE_SOUTH'],
+  ['N_CSE_SOUTH', 'N_GH_SOUTH'],
+  ['N_GH_SOUTH', 'N_BH_EAST'],
+  ['N_BH_EAST', 'N_BH_MID_E'],
+  ['N_BH_MID_E', 'N_ARC_WEST'],
+  ['N_ARC_WEST', 'N_BH_SE'],
+  ['N_AS_NW', 'N_BH_SE'],
+  ['N_AS_NW', 'N_AS_SW'],
+  ['N_BH_SE', 'N_FG_SOUTH'],
+  ['N_FG_SOUTH', 'N_NB_SW'],
+  ['N_NB_NORTH', 'N_NB_WEST'],
+  ['N_NB_WEST', 'N_NB_SW'],
+  ['N_NB_SW', 'N_AS_NE'],
+  ['N_AS_NE', 'N_AUDI_NW'],
+  ['N_AUDI_NW', 'N_AS_SE'],
+];
+
+const ADJACENCY: Record<string, Array<{ to: string; cost: number }>> = {};
+for (const id of Object.keys(PIXEL_ROAD_NODES)) {
+  ADJACENCY[id] = [];
+}
+for (const [a, b] of PIXEL_ROAD_EDGES) {
+  const na = PIXEL_ROAD_NODES[a];
+  const nb = PIXEL_ROAD_NODES[b];
+  if (!na || !nb) continue;
+  const dist = Math.hypot(nb.x - na.x, nb.y - na.y);
+  ADJACENCY[a].push({ to: b, cost: dist });
+  ADJACENCY[b].push({ to: a, cost: dist });
+}
+
+export function findNearestRoadNode(px: number, py: number): PixelRoadNode {
+  let best: PixelRoadNode = PIXEL_ROAD_NODES.N_GATE;
+  let bestDist = Infinity;
+  for (const node of Object.values(PIXEL_ROAD_NODES)) {
+    const d = Math.hypot(node.x - px, node.y - py);
+    if (d < bestDist) {
+      bestDist = d;
+      best = node;
+    }
+  }
+  return best;
+}
+
+export interface PixelRouteResult {
+  ok: boolean;
+  waypoints: Array<{ x: number; y: number }>;
+  totalPixelDist: number;
+  distanceM: number;
+  estimatedMinutes: number;
+}
+
+/**
+ * Pure-TS A* route finder along the exact yellow sandy roads of campus-world-map.jpg.
+ */
+export function findPixelMapRoute(
+  startPx: { x: number; y: number },
+  destId: string
+): PixelRouteResult {
+  const destBuilding = getPixelBuilding(destId);
+  if (!destBuilding) {
+    return { ok: false, waypoints: [], totalPixelDist: 0, distanceM: 0, estimatedMinutes: 0 };
+  }
+
+  const startNode = findNearestRoadNode(startPx.x, startPx.y);
+  const goalNode = PIXEL_ROAD_NODES[destBuilding.roadNodeId] ?? findNearestRoadNode(destBuilding.entranceX, destBuilding.entranceY);
+
+  if (startNode.id === goalNode.id) {
+    const d = Math.hypot(destBuilding.entranceX - startPx.x, destBuilding.entranceY - startPx.y);
+    const meters = Math.round(d * 0.25);
+    return {
+      ok: true,
+      waypoints: [{ x: destBuilding.entranceX, y: destBuilding.entranceY }],
+      totalPixelDist: d,
+      distanceM: meters,
+      estimatedMinutes: Math.max(1, Math.ceil(meters / 80)),
+    };
+  }
+
+  const open = new Set<string>([startNode.id]);
+  const cameFrom = new Map<string, string>();
+  const gScore = new Map<string, number>([[startNode.id, 0]]);
+  const fScore = new Map<string, number>([
+    [startNode.id, Math.hypot(goalNode.x - startNode.x, goalNode.y - startNode.y)],
+  ]);
+
+  while (open.size > 0) {
+    let current = '';
+    let lowestF = Infinity;
+    for (const id of open) {
+      const f = fScore.get(id) ?? Infinity;
+      if (f < lowestF) {
+        lowestF = f;
+        current = id;
+      }
+    }
+
+    if (current === goalNode.id) {
+      const pathIds: string[] = [current];
+      let cur = current;
+      while (cameFrom.has(cur)) {
+        cur = cameFrom.get(cur)!;
+        pathIds.unshift(cur);
+      }
+
+      const waypoints = pathIds.map((id) => ({
+        x: PIXEL_ROAD_NODES[id].x,
+        y: PIXEL_ROAD_NODES[id].y,
+      }));
+      // Ensure final waypoint lands cleanly at the building's exact entrance
+      const last = waypoints[waypoints.length - 1];
+      if (Math.hypot(last.x - destBuilding.entranceX, last.y - destBuilding.entranceY) > 2) {
+        waypoints.push({ x: destBuilding.entranceX, y: destBuilding.entranceY });
+      }
+
+      let totalPx = 0;
+      let prev = startPx;
+      for (const wp of waypoints) {
+        totalPx += Math.hypot(wp.x - prev.x, wp.y - prev.y);
+        prev = wp;
+      }
+
+      // Campus scale: ~1000 px ≈ 250 m -> 0.25 m/px
+      const distanceM = Math.max(10, Math.round(totalPx * 0.25));
+      const estimatedMinutes = Math.max(1, Math.ceil(distanceM / 80));
+
+      return {
+        ok: true,
+        waypoints,
+        totalPixelDist: totalPx,
+        distanceM,
+        estimatedMinutes,
+      };
+    }
+
+    open.delete(current);
+    const neighbors = ADJACENCY[current] ?? [];
+    for (const edge of neighbors) {
+      const tentativeG = (gScore.get(current) ?? Infinity) + edge.cost;
+      if (tentativeG < (gScore.get(edge.to) ?? Infinity)) {
+        cameFrom.set(edge.to, current);
+        gScore.set(edge.to, tentativeG);
+        const nb = PIXEL_ROAD_NODES[edge.to];
+        fScore.set(edge.to, tentativeG + Math.hypot(goalNode.x - nb.x, goalNode.y - nb.y));
+        open.add(edge.to);
+      }
+    }
+  }
+
+  return { ok: false, waypoints: [], totalPixelDist: 0, distanceM: 0, estimatedMinutes: 0 };
+}
+
+// =========================================================================
+// Solid Collision Boxes Matching campus-world-map.webp (1448 x 1086 logical)
+// =========================================================================
+
+export const SOLID_COLLISION_BOXES: CollisionBox[] = [
+  // Building footprints (inset slightly so player can walk right up to walls cleanly)
+  ...PIXEL_BUILDINGS.filter((b) => b.id !== 'GATE').map((b) => ({
+    minX: b.x + 4,
+    minY: b.y + 4,
+    maxX: b.x + b.w - 4,
+    maxY: b.y + b.h - 4,
+  })),
+  // Top campus wall & iron fence left and right of Main Gate
+  { minX: 0, minY: 0, maxX: 882, maxY: 82 },
+  { minX: 978, minY: 0, maxX: WORLD_MAP_WIDTH, maxY: 82 },
+  // West pine forest & rocky cliff wall
+  { minX: 0, minY: 0, maxX: 332, maxY: 740 },
+  // East pine forest & rocky cliff wall
+  { minX: 1280, minY: 0, maxX: WORLD_MAP_WIDTH, maxY: WORLD_MAP_HEIGHT },
+  // South forest cliff below Cricket / Football / Parking / East Loop
+  { minX: 0, minY: 1052, maxX: WORLD_MAP_WIDTH, maxY: WORLD_MAP_HEIGHT },
+  { minX: 1050, minY: 988, maxX: WORLD_MAP_WIDTH, maxY: WORLD_MAP_HEIGHT },
+];
+
+export function isPositionBlocked(px: number, py: number, radius = 6): boolean {
+  const margin = 12;
   if (
     px < margin ||
-    px > MAP_WIDTH_TILES * TILE_SIZE - margin ||
-    py < margin ||
-    py > MAP_HEIGHT_TILES * TILE_SIZE - margin
+    px > WORLD_MAP_WIDTH - margin ||
+    py < 82 ||
+    py > WORLD_MAP_HEIGHT - margin
   ) {
     return true;
   }
@@ -374,384 +824,50 @@ export function isPositionBlocked(px: number, py: number, radius = 5): boolean {
   return false;
 }
 
+/**
+ * Fallback procedural canvas matching the exact 1424x1105 layout while
+ * /assets/campus-world-map.jpg loads (or in headless tests).
+ */
 export class PixelTilemapRenderer {
   private static cachedMapCanvas: HTMLCanvasElement | null = null;
 
   public static getMapCanvas(): HTMLCanvasElement {
     if (this.cachedMapCanvas) return this.cachedMapCanvas;
 
-    const width = MAP_WIDTH_TILES * TILE_SIZE;
-    const height = MAP_HEIGHT_TILES * TILE_SIZE;
-
     const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = WORLD_MAP_WIDTH;
+    canvas.height = WORLD_MAP_HEIGHT;
     const ctx = canvas.getContext('2d')!;
     ctx.imageSmoothingEnabled = false;
 
-    // 1. Lush GBA Pokémon Emerald / FireRed grass
-    this.drawGbaGrass(ctx, width, height);
+    // Lush mint-green grass base
+    ctx.fillStyle = '#48C76A';
+    ctx.fillRect(0, 0, WORLD_MAP_WIDTH, WORLD_MAP_HEIGHT);
 
-    // 2. The Complete Junction Road Network
-    this.drawJunctionRoadNetwork(ctx);
+    // Draw yellow road edges
+    ctx.strokeStyle = '#F7DC79';
+    ctx.lineWidth = 34;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const [a, b] of PIXEL_ROAD_EDGES) {
+      const na = PIXEL_ROAD_NODES[a];
+      const nb = PIXEL_ROAD_NODES[b];
+      ctx.beginPath();
+      ctx.moveTo(na.x, na.y);
+      ctx.lineTo(nb.x, nb.y);
+      ctx.stroke();
+    }
 
-    // 3. Sports Ground & Athletic Stadium
-    this.drawSportsGround(ctx);
-
-    // 4. All Campus Buildings in authentic Pokémon GBA pixel styling
-    this.drawAllCampusBuildings(ctx);
-
-    // 5. Authentic Pokémon GBA bulbous pine trees (Image 1!), flower bushes & lamps
-    this.drawEnvironmentAndTrees(ctx);
+    // Draw clean building footprints
+    for (const b of PIXEL_BUILDINGS) {
+      ctx.fillStyle = b.color;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.strokeStyle = '#1D2440';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(b.x, b.y, b.w, b.h);
+    }
 
     this.cachedMapCanvas = canvas;
     return canvas;
-  }
-
-  private static drawGbaGrass(ctx: CanvasRenderingContext2D, width: number, height: number) {
-    // Authentic Pokémon Emerald soft grass base
-    ctx.fillStyle = '#78C850';
-    ctx.fillRect(0, 0, width, height);
-
-    // Stepped stipples
-    ctx.fillStyle = '#68B840';
-    for (let ty = 0; ty < MAP_HEIGHT_TILES; ty++) {
-      for (let tx = 0; tx < MAP_WIDTH_TILES; tx++) {
-        if ((tx + ty) % 2 === 0) {
-          ctx.fillRect(tx * TILE_SIZE + 2, ty * TILE_SIZE + 2, 2, 2);
-          ctx.fillRect(tx * TILE_SIZE + 10, ty * TILE_SIZE + 10, 2, 2);
-        }
-      }
-    }
-
-    // Grass blade tufts in sunlight green
-    ctx.fillStyle = '#98E868';
-    for (let i = 0; i < 700; i++) {
-      const rx = (i * 47) % (width - 16);
-      const ry = (i * 79) % (height - 16);
-      ctx.fillRect(rx, ry, 1, 3);
-      ctx.fillRect(rx + 1, ry - 1, 1, 3);
-      ctx.fillRect(rx + 2, ry + 1, 1, 2);
-    }
-  }
-
-  private static drawJunctionRoadNetwork(ctx: CanvasRenderingContext2D) {
-    const pathBase = '#F8E8C0'; // Pokémon Emerald sandy paver
-    const pathBorder = '#489830'; // Dark grass transition fringe
-    const pathStipple = '#E0D0A0';
-
-    const drawRoadSegment = (x1: number, y1: number, x2: number, y2: number, wPx: number) => {
-      const minX = Math.min(x1, x2) - Math.floor(wPx / 2);
-      const maxX = Math.max(x1, x2) + Math.floor(wPx / 2);
-      const minY = Math.min(y1, y2) - Math.floor(wPx / 2);
-      const maxY = Math.max(y1, y2) + Math.floor(wPx / 2);
-
-      // Dark grass transition border
-      ctx.fillStyle = pathBorder;
-      ctx.fillRect(minX - 2, minY - 2, maxX - minX + 4, maxY - minY + 4);
-
-      // Stepped tooth fringe along borders (Authentic GBA grass-to-path edge!)
-      ctx.fillStyle = pathBorder;
-      for (let x = minX; x <= maxX; x += 4) {
-        ctx.fillRect(x, minY - 3, 2, 1);
-        ctx.fillRect(x + 2, maxY + 2, 2, 1);
-      }
-      for (let y = minY; y <= maxY; y += 4) {
-        ctx.fillRect(minX - 3, y, 1, 2);
-        ctx.fillRect(maxX + 2, y + 2, 1, 2);
-      }
-
-      // Sand path fill
-      ctx.fillStyle = pathBase;
-      ctx.fillRect(minX, minY, maxX - minX, maxY - minY);
-
-      // Paver stipples
-      ctx.fillStyle = pathStipple;
-      for (let y = minY + 4; y < maxY - 4; y += 12) {
-        for (let x = minX + 4; x < maxX - 4; x += 14) {
-          ctx.fillRect(x, y, 3, 2);
-        }
-      }
-    };
-
-    const drawPlazaSquare = (cx: number, cy: number, sizePx: number) => {
-      ctx.fillStyle = pathBorder;
-      ctx.fillRect(cx - sizePx / 2 - 2, cy - sizePx / 2 - 2, sizePx + 4, sizePx + 4);
-      ctx.fillStyle = pathBase;
-      ctx.fillRect(cx - sizePx / 2, cy - sizePx / 2, sizePx, sizePx);
-    };
-
-    // 1. MAIN GATE TO SOUTH AVENUE (X = 78 tiles)
-    const gateAvenueX = 78 * TILE_SIZE;
-    drawRoadSegment(gateAvenueX, 8 * TILE_SIZE, gateAvenueX, 74 * TILE_SIZE, 34);
-
-    // 2. NORTH T-JUNCTION (Branch going WEST above Admin towards ECE)
-    const northJunctionY = 17 * TILE_SIZE;
-    const westCorridorX = 23 * TILE_SIZE;
-    drawRoadSegment(westCorridorX, northJunctionY, gateAvenueX, northJunctionY, 30);
-    drawPlazaSquare(gateAvenueX, northJunctionY, 38);
-
-    // 3. WEST NORTH-SOUTH CORRIDOR
-    drawRoadSegment(westCorridorX, northJunctionY, westCorridorX, 64 * TILE_SIZE, 30);
-    drawPlazaSquare(westCorridorX, northJunctionY, 36);
-
-    // Path into ECE
-    drawRoadSegment(westCorridorX, 17 * TILE_SIZE, 16 * TILE_SIZE, 17 * TILE_SIZE, 24);
-
-    // 4. DIAGONAL & CURVING ROADS PAST IT TO HOSTEL & CSE
-    const hostelRoadX = 16 * TILE_SIZE;
-    drawRoadSegment(westCorridorX, 62 * TILE_SIZE, hostelRoadX, 74 * TILE_SIZE, 28);
-    drawRoadSegment(hostelRoadX, 74 * TILE_SIZE, hostelRoadX, 124 * TILE_SIZE, 28);
-
-    const cseRoadX = 34 * TILE_SIZE;
-    drawRoadSegment(westCorridorX, 62 * TILE_SIZE, cseRoadX, 73 * TILE_SIZE, 26);
-
-    // 5. SOUTH PASSAGE
-    const southRoadY = 124 * TILE_SIZE;
-    drawRoadSegment(hostelRoadX, southRoadY, 58 * TILE_SIZE, southRoadY, 26);
-
-    const midWestX = 42 * TILE_SIZE;
-    drawRoadSegment(midWestX, southRoadY, midWestX, 72 * TILE_SIZE, 24);
-
-    // 6. MAIN EAST ROAD: PAST GALLERY/MBA -> AUDI/PU -> AROUND TEMPLE -> GROUND
-    drawRoadSegment(gateAvenueX, 72 * TILE_SIZE, 82 * TILE_SIZE, 86 * TILE_SIZE, 30);
-
-    const templeJunctionX = 84 * TILE_SIZE;
-    drawRoadSegment(82 * TILE_SIZE, 86 * TILE_SIZE, templeJunctionX, 104 * TILE_SIZE, 30);
-
-    // Branch to Library / SIC entrance
-    drawRoadSegment(templeJunctionX, 102 * TILE_SIZE, 57 * TILE_SIZE, 102 * TILE_SIZE, 26);
-
-    // Branch to SPORTS GROUND
-    const groundX = 96 * TILE_SIZE;
-    drawRoadSegment(templeJunctionX, 102 * TILE_SIZE, groundX, 104 * TILE_SIZE, 30);
-
-    // SIC to South Passage
-    drawRoadSegment(57 * TILE_SIZE, 102 * TILE_SIZE, 57 * TILE_SIZE, southRoadY, 24);
-  }
-
-  private static drawSportsGround(ctx: CanvasRenderingContext2D) {
-    const ground = PIXEL_BUILDINGS.find((b) => b.id === 'GROUND')!;
-    const px = ground.tx * TILE_SIZE;
-    const py = ground.ty * TILE_SIZE;
-    const w = ground.wTiles * TILE_SIZE;
-    const h = ground.hTiles * TILE_SIZE;
-
-    // Clay Running Track
-    ctx.fillStyle = '#C2410C';
-    ctx.beginPath();
-    ctx.roundRect(px, py, w, h, 20);
-    ctx.fill();
-
-    // White Track Lines
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(px + 4, py + 4, w - 8, h - 8, 16);
-    ctx.stroke();
-
-    // Inner Green Pitch
-    ctx.fillStyle = '#22C55E';
-    ctx.beginPath();
-    ctx.roundRect(px + 12, py + 12, w - 24, h - 24, 10);
-    ctx.fill();
-
-    // Soccer Lines
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.strokeRect(px + 18, py + 18, w - 36, h - 36);
-    ctx.beginPath();
-    ctx.arc(px + w / 2, py + h / 2, 14, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(px + w / 2, py + 18);
-    ctx.lineTo(px + w / 2, py + h - 18);
-    ctx.stroke();
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 8px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('SPORTS GROUND', px + w / 2, py - 4);
-  }
-
-  private static drawAllCampusBuildings(ctx: CanvasRenderingContext2D) {
-    PIXEL_BUILDINGS.forEach((b) => {
-      if (b.id === 'GROUND' || b.id === 'AT') return;
-
-      const px = b.tx * TILE_SIZE;
-      const py = b.ty * TILE_SIZE;
-      const w = b.wTiles * TILE_SIZE;
-      const h = b.hTiles * TILE_SIZE;
-
-      // Draw with authentic Pokémon GBA building architecture!
-      GbaTileAtlas.drawPokemonBuilding(ctx, px, py, w, h, b.color, b.id, b.roofStyle || 'hip');
-
-      // Specific Architectural Landmark Features
-      if (b.id === 'ME') {
-        // Brass Gear on Mechanical Block
-        ctx.fillStyle = '#F59E0B';
-        ctx.beginPath();
-        ctx.arc(px + 14, py + 8, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#B45309';
-        ctx.beginPath();
-        ctx.arc(px + 14, py + 8, 2, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (b.id === 'ADM') {
-        // Campus Flagpole
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(px + w / 2, py - 12, 2, 12);
-        ctx.fillStyle = '#F97316';
-        ctx.fillRect(px + w / 2 + 2, py - 12, 8, 4);
-      } else if (b.id === 'TEMP') {
-        // Temple Golden Spire
-        ctx.fillStyle = '#F59E0B';
-        ctx.beginPath();
-        ctx.moveTo(px + w / 2, py - 14);
-        ctx.lineTo(px + w / 2 - 8, py);
-        ctx.lineTo(px + w / 2 + 8, py);
-        ctx.fill();
-      }
-    });
-
-    // Special: AMPHITHEATRE (Nested inside GALLERY courtyard)
-    const amphi = PIXEL_BUILDINGS.find((b) => b.id === 'AT')!;
-    const ax = amphi.tx * TILE_SIZE + (amphi.wTiles * TILE_SIZE) / 2;
-    const ay = amphi.ty * TILE_SIZE + (amphi.hTiles * TILE_SIZE) / 2;
-
-    ctx.fillStyle = '#94A3B8';
-    ctx.beginPath();
-    ctx.ellipse(ax, ay, 46, 32, 0, 0, Math.PI);
-    ctx.fill();
-
-    ctx.fillStyle = '#CBD5E1';
-    ctx.beginPath();
-    ctx.ellipse(ax, ay, 34, 22, 0, 0, Math.PI);
-    ctx.fill();
-
-    ctx.fillStyle = '#854D0E';
-    ctx.fillRect(ax - 22, ay - 2, 44, 16);
-    ctx.fillStyle = '#CA8A04';
-    ctx.beginPath();
-    ctx.arc(ax, ay + 6, 6, 0, Math.PI * 2);
-    ctx.fill();
-
-    const buntingCols = ['#EF4444', '#F59E0B', '#10B981', '#3B82F6', '#EC4899'];
-    for (let lx = ax - 24; lx <= ax + 24; lx += 8) {
-      ctx.fillStyle = buntingCols[Math.floor(Math.abs(lx) / 8) % buntingCols.length];
-      ctx.fillRect(lx, ay + 16, 3, 3);
-    }
-  }
-
-  /**
-   * Environmental Trees & Scenery: Stamped with GbaTileAtlas sprites!
-   */
-  private static drawEnvironmentAndTrees(ctx: CanvasRenderingContext2D) {
-    const pineTree = GbaTileAtlas.getPokemonPineTree();
-    const oakTree = GbaTileAtlas.getPokemonOakTree();
-    const bush = GbaTileAtlas.getFlowerBush();
-
-    // 1. DENSE OVERLAPPING FOREST PERIMETER WALLS (Image 1 replica!)
-    // Left outer border forest
-    for (let ty = 6; ty <= 138; ty += 4) {
-      ctx.drawImage(pineTree, 2 * TILE_SIZE, ty * TILE_SIZE);
-      ctx.drawImage(pineTree, 5 * TILE_SIZE, (ty + 2) * TILE_SIZE);
-    }
-
-    // Right outer border forest
-    for (let ty = 6; ty <= 138; ty += 4) {
-      ctx.drawImage(pineTree, 117 * TILE_SIZE, ty * TILE_SIZE);
-      ctx.drawImage(pineTree, 120 * TILE_SIZE, (ty + 2) * TILE_SIZE);
-    }
-
-    // Top outer border (flanking gate)
-    for (let tx = 8; tx <= 68; tx += 4) {
-      ctx.drawImage(pineTree, tx * TILE_SIZE, 4 * TILE_SIZE);
-    }
-    for (let tx = 86; tx <= 116; tx += 4) {
-      ctx.drawImage(pineTree, tx * TILE_SIZE, 4 * TILE_SIZE);
-    }
-
-    // Bottom outer border
-    for (let tx = 6; tx <= 118; tx += 4) {
-      ctx.drawImage(pineTree, tx * TILE_SIZE, 136 * TILE_SIZE);
-    }
-
-    // 2. COURTYARD GROVES (Shading avenues & plazas)
-    for (let tx = 38; tx <= 62; tx += 6) {
-      ctx.drawImage(pineTree, tx * TILE_SIZE, 11 * TILE_SIZE);
-    }
-
-    for (let ty = 80; ty <= 104; ty += 8) {
-      ctx.drawImage(pineTree, 20 * TILE_SIZE, ty * TILE_SIZE);
-    }
-
-    // Grove around Temple
-    ctx.drawImage(pineTree, 94 * TILE_SIZE, 76 * TILE_SIZE);
-    ctx.drawImage(pineTree, 112 * TILE_SIZE, 78 * TILE_SIZE);
-    ctx.drawImage(pineTree, 112 * TILE_SIZE, 94 * TILE_SIZE);
-
-    // 3. DECIDUOUS HERO OAK TREES (Image 1 center trees)
-    ctx.drawImage(oakTree, 70 * TILE_SIZE, 82 * TILE_SIZE);
-    ctx.drawImage(oakTree, 40 * TILE_SIZE, 78 * TILE_SIZE);
-    ctx.drawImage(oakTree, 72 * TILE_SIZE, 100 * TILE_SIZE);
-
-    // 4. FLOWER HEDGE BUSHES (With white blossoms lining paths from Image 1!)
-    for (let x = 36 * TILE_SIZE; x <= 64 * TILE_SIZE; x += 16) {
-      ctx.drawImage(bush, x, 22 * TILE_SIZE);
-    }
-    for (let y = 20 * TILE_SIZE; y <= 60 * TILE_SIZE; y += 16) {
-      ctx.drawImage(bush, 72 * TILE_SIZE, y);
-    }
-
-    // 5. BOULDERS (From Image 1!)
-    const boulders = [
-      { x: 32, y: 18 },
-      { x: 84, y: 14 },
-      { x: 74, y: 64 },
-      { x: 44, y: 88 },
-      { x: 80, y: 94 },
-    ];
-    boulders.forEach((b) => {
-      this.drawRockBoulder(ctx, b.x * TILE_SIZE, b.y * TILE_SIZE);
-    });
-
-    // 6. STREET LAMPS
-    for (let y = 14 * TILE_SIZE; y <= 70 * TILE_SIZE; y += 14 * TILE_SIZE) {
-      this.drawGbaStreetLamp(ctx, 74 * TILE_SIZE, y);
-    }
-  }
-
-  public static drawRockBoulder(ctx: CanvasRenderingContext2D, x: number, y: number) {
-    ctx.fillStyle = 'rgba(14, 40, 18, 0.45)';
-    ctx.beginPath();
-    ctx.ellipse(x, y + 4, 7, 3, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#475569';
-    ctx.beginPath();
-    ctx.ellipse(x, y, 6, 4, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#94A3B8';
-    ctx.fillRect(x - 3, y - 2, 4, 2);
-  }
-
-  private static drawGbaStreetLamp(ctx: CanvasRenderingContext2D, x: number, y: number) {
-    ctx.fillStyle = 'rgba(254, 240, 138, 0.2)';
-    ctx.beginPath();
-    ctx.arc(x, y + 8, 14, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#1E293B';
-    ctx.fillRect(x - 1, y - 6, 2, 16);
-    ctx.fillRect(x - 3, y + 8, 6, 2);
-
-    ctx.fillStyle = '#F59E0B';
-    ctx.fillRect(x - 2, y - 10, 4, 4);
-    ctx.fillStyle = '#FEF08A';
-    ctx.fillRect(x - 1, y - 9, 2, 2);
-    ctx.fillStyle = '#0F172A';
-    ctx.fillRect(x - 3, y - 12, 6, 2);
   }
 }

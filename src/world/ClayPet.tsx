@@ -133,7 +133,7 @@ export const ClayPet: React.FC<ClayPetProps> = ({
     species === 'dog' ? '#10B981' : species === 'cat' ? '#EC4899' : '#3B82F6';
 
   return (
-    <group ref={rootRef} scale={0.72}>
+    <group ref={rootRef} scale={1.05}>
       {/* Soft Ground Contact Shadow (Clean, non-glowing drop shadow) */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
         <circleGeometry args={[1.0, 24]} />
@@ -161,108 +161,83 @@ export const ClayPet: React.FC<ClayPetProps> = ({
       {/* ==============================================================
           PET COMPANION CLAY BODY, EARS, FACE & INSTRUMENT
          ============================================================== */}
-      <group ref={bodyGroupRef} position={[0, 1.15, 0]}>
-        {/* Luminous Inner Core Sphere (Warm glowing heart with 4-6 radius) */}
-        <mesh scale={[0.62, 0.62, 0.62]}>
-          <sphereGeometry args={[0.55, 24, 24]} />
+      <group ref={bodyGroupRef} position={[0, 1.35, 0]}>
+        {/* Crisp Opaque Mochi Body: Vibrant, clearly visible Pokémon-style companion */}
+        <mesh scale={[1.38, 1.26, 1.34]}>
+          <sphereGeometry args={[0.92, 24, 24]} />
           <meshStandardMaterial
-            color={accentColor}
-            emissive={accentColor}
-            emissiveIntensity={3.6}
-            roughness={0.15}
-          />
-        </mesh>
-        {/* Soft Radiating Core Light (4-6 radius aura) */}
-        <pointLight
-          color={accentColor}
-          intensity={2.2}
-          distance={5.2}
-          decay={1.8}
-        />
-
-        {/* Translucent Mochi Body with soft transmission & glazed clearcoat */}
-        <mesh scale={[1.04, 0.95, 1.0]} castShadow receiveShadow>
-          <sphereGeometry args={[0.92, 32, 32]} />
-          <meshPhysicalMaterial
             color={bodyColor}
-            roughness={0.16}
-            transmission={0.68}
-            thickness={0.8}
-            ior={1.35}
-            transparent
-            opacity={0.88}
-            clearcoat={0.75}
-            clearcoatRoughness={0.15}
+            roughness={0.42}
+            metalness={0.05}
           />
         </mesh>
 
         {/* Soft Tummy Patch (Warm cream tint) */}
-        <mesh position={[0, -0.15, 0.62]} scale={[0.85, 0.75, 0.42]}>
-          <sphereGeometry args={[0.65, 20, 20]} />
-          <meshPhysicalMaterial
+        <mesh position={[0, -0.18, 0.82]} scale={[1.1, 0.95, 0.45]}>
+          <sphereGeometry args={[0.65, 18, 18]} />
+          <meshStandardMaterial
             color="#FFFDF8"
             roughness={0.55}
-            clearcoat={0.2}
           />
         </mesh>
 
         {/* Two Little Front Paws */}
-        <mesh position={[-0.32, -0.65, 0.62]} scale={[1, 0.6, 1.2]} castShadow>
-          <sphereGeometry args={[0.18, 14, 14]} />
-          <meshPhysicalMaterial color={bodyColor} roughness={0.5} clearcoat={0.2} />
+        <mesh position={[-0.42, -0.85, 0.82]} scale={[1.2, 0.75, 1.4]}>
+          <sphereGeometry args={[0.18, 12, 12]} />
+          <meshStandardMaterial color={bodyColor} roughness={0.5} />
         </mesh>
-        <mesh position={[0.32, -0.65, 0.62]} scale={[1, 0.6, 1.2]} castShadow>
-          <sphereGeometry args={[0.18, 14, 14]} />
-          <meshPhysicalMaterial color={bodyColor} roughness={0.5} clearcoat={0.2} />
+        <mesh position={[0.42, -0.85, 0.82]} scale={[1.2, 0.75, 1.4]}>
+          <sphereGeometry args={[0.18, 12, 12]} />
+          <meshStandardMaterial color={bodyColor} roughness={0.5} />
         </mesh>
 
         {/* Cute Little Tail */}
-        <mesh position={[0, -0.35, -0.88]} scale={[0.8, 0.8, 1.1]} castShadow>
-          <sphereGeometry args={[0.22, 14, 14]} />
-          <meshPhysicalMaterial color={accentColor} roughness={0.5} clearcoat={0.25} />
+        <mesh position={[0, -0.45, -1.15]} scale={[1.1, 1.1, 1.3]}>
+          <sphereGeometry args={[0.22, 12, 12]} />
+          <meshStandardMaterial color={accentColor} roughness={0.5} />
         </mesh>
 
         {/* Expressive Glossy Black Bead Eyes with Bright Catchlights (Clearly visible!) */}
-        <group position={[-0.22, 0.08, 0.88]}>
-          <sphereGeometry args={[0.09, 16, 16]} />
-          <meshPhysicalMaterial color="#111827" roughness={0.15} clearcoat={0.9} />
+        <group position={[-0.3, 0.12, 1.18]}>
+          <sphereGeometry args={[0.12, 14, 14]} />
+          <meshBasicMaterial color="#111827" />
           {/* Main White Specular Catchlight */}
-          <mesh position={[-0.025, 0.03, 0.07]}>
-            <sphereGeometry args={[0.028, 8, 8]} />
+          <mesh position={[-0.035, 0.04, 0.09]}>
+            <sphereGeometry args={[0.038, 8, 8]} />
             <meshBasicMaterial color="#FFFFFF" />
           </mesh>
-          <mesh position={[0.025, -0.02, 0.07]}>
-            <sphereGeometry args={[0.014, 8, 8]} />
+          <mesh position={[0.035, -0.03, 0.09]}>
+            <sphereGeometry args={[0.02, 8, 8]} />
             <meshBasicMaterial color="#FFFFFF" />
           </mesh>
         </group>
 
-        <group position={[0.22, 0.08, 0.88]}>
-          <sphereGeometry args={[0.09, 16, 16]} />
-          <meshPhysicalMaterial color="#111827" roughness={0.15} clearcoat={0.9} />
-          <mesh position={[-0.025, 0.03, 0.07]}>
-            <sphereGeometry args={[0.028, 8, 8]} />
+        <group position={[0.3, 0.12, 1.18]}>
+          <sphereGeometry args={[0.12, 14, 14]} />
+          <meshBasicMaterial color="#111827" />
+          <mesh position={[-0.035, 0.04, 0.09]}>
+            <sphereGeometry args={[0.038, 8, 8]} />
             <meshBasicMaterial color="#FFFFFF" />
           </mesh>
-          <mesh position={[0.025, -0.02, 0.07]}>
-            <sphereGeometry args={[0.014, 8, 8]} />
+          <mesh position={[0.035, -0.03, 0.09]}>
+            <sphereGeometry args={[0.02, 8, 8]} />
             <meshBasicMaterial color="#FFFFFF" />
           </mesh>
         </group>
 
         {/* Rosy Pastel Blush Cheeks */}
-        <mesh position={[-0.42, -0.05, 0.8]} scale={[1, 0.7, 0.5]}>
-          <sphereGeometry args={[0.13, 14, 14]} />
-          <meshBasicMaterial color="#F47280" transparent opacity={0.55} />
+        <mesh position={[-0.56, -0.06, 1.08]} scale={[1.2, 0.8, 0.5]}>
+          <sphereGeometry args={[0.15, 12, 12]} />
+          <meshBasicMaterial color="#F47280" transparent opacity={0.65} />
         </mesh>
-        <mesh position={[0.42, -0.05, 0.8]} scale={[1, 0.7, 0.5]}>
-          <sphereGeometry args={[0.13, 14, 14]} />
-          <meshBasicMaterial color="#F47280" transparent opacity={0.55} />
+        <mesh position={[0.56, -0.06, 1.08]} scale={[1.2, 0.8, 0.5]}>
+          <sphereGeometry args={[0.15, 12, 12]} />
+          <meshBasicMaterial color="#F47280" transparent opacity={0.65} />
         </mesh>
 
         {/* Cute Smile / Little Nose */}
-        <mesh position={[0, 0.02, 0.94]}>
-          <sphereGeometry args={[0.04, 10, 10]} />
+        <mesh position={[0, 0.04, 1.26]}>
+          <sphereGeometry args={[0.055, 10, 10]} />
           <meshBasicMaterial color="#1E293B" />
         </mesh>
 
@@ -273,7 +248,7 @@ export const ClayPet: React.FC<ClayPetProps> = ({
               <group position={[-0.38, 0.84, 0]} rotation={[0, 0, 0.18]}>
                 <mesh castShadow>
                   <capsuleGeometry args={[0.2, 0.5, 14, 18]} />
-                  <meshPhysicalMaterial color={bodyColor} roughness={0.5} clearcoat={0.3} />
+                  <meshStandardMaterial color={bodyColor} roughness={0.5} />
                 </mesh>
                 <mesh position={[0, 0, 0.14]} scale={[0.6, 0.7, 0.4]}>
                   <capsuleGeometry args={[0.18, 0.4, 10, 14]} />
@@ -283,7 +258,7 @@ export const ClayPet: React.FC<ClayPetProps> = ({
               <group position={[0.38, 0.84, 0]} rotation={[0, 0, -0.18]}>
                 <mesh castShadow>
                   <capsuleGeometry args={[0.2, 0.5, 14, 18]} />
-                  <meshPhysicalMaterial color={bodyColor} roughness={0.5} clearcoat={0.3} />
+                  <meshStandardMaterial color={bodyColor} roughness={0.5} />
                 </mesh>
                 <mesh position={[0, 0, 0.14]} scale={[0.6, 0.7, 0.4]}>
                   <capsuleGeometry args={[0.18, 0.4, 10, 14]} />
@@ -295,22 +270,22 @@ export const ClayPet: React.FC<ClayPetProps> = ({
             /* Round Bear / Puppy Ears */
             <>
               <group position={[-0.54, 0.68, -0.02]} rotation={[0, 0, 0.22]}>
-                <mesh castShadow>
-                  <sphereGeometry args={[0.38, 20, 20]} />
-                  <meshPhysicalMaterial color={bodyColor} roughness={0.5} clearcoat={0.3} />
+                <mesh>
+                  <sphereGeometry args={[0.38, 14, 14]} />
+                  <meshStandardMaterial color={bodyColor} roughness={0.5} />
                 </mesh>
                 <mesh position={[-0.04, 0.02, 0.26]} scale={[0.65, 0.75, 0.35]}>
-                  <sphereGeometry args={[0.28, 14, 14]} />
+                  <sphereGeometry args={[0.28, 12, 12]} />
                   <meshBasicMaterial color={innerEarColor} />
                 </mesh>
               </group>
               <group position={[0.54, 0.68, -0.02]} rotation={[0, 0, -0.22]}>
-                <mesh castShadow>
-                  <sphereGeometry args={[0.38, 20, 20]} />
-                  <meshPhysicalMaterial color={bodyColor} roughness={0.5} clearcoat={0.3} />
+                <mesh>
+                  <sphereGeometry args={[0.38, 14, 14]} />
+                  <meshStandardMaterial color={bodyColor} roughness={0.5} />
                 </mesh>
                 <mesh position={[0.04, 0.02, 0.26]} scale={[0.65, 0.75, 0.35]}>
-                  <sphereGeometry args={[0.28, 14, 14]} />
+                  <sphereGeometry args={[0.28, 12, 12]} />
                   <meshBasicMaterial color={innerEarColor} />
                 </mesh>
               </group>
@@ -321,11 +296,11 @@ export const ClayPet: React.FC<ClayPetProps> = ({
         {/* Cute Musical Eighth-Note (`♪`) Head Antenna */}
         <group position={[0.14, 0.88, 0]} rotation={[0, 0, -0.22]}>
           <mesh position={[0, 0.24, 0]}>
-            <cylinderGeometry args={[0.035, 0.035, 0.5, 10]} />
+            <cylinderGeometry args={[0.035, 0.035, 0.5, 8]} />
             <meshStandardMaterial color={accentColor} roughness={0.4} />
           </mesh>
           <mesh position={[0.16, 0.38, 0]} rotation={[0, 0, -0.4]} scale={[1.2, 0.65, 0.28]}>
-            <sphereGeometry args={[0.2, 14, 14]} />
+            <sphereGeometry args={[0.2, 12, 12]} />
             <meshStandardMaterial color={accentColor} roughness={0.4} />
           </mesh>
         </group>
@@ -335,9 +310,9 @@ export const ClayPet: React.FC<ClayPetProps> = ({
           {species === 'cat' ? (
             /* Mini Wooden Violin */
             <group rotation={[0, 0, 0.42]}>
-              <mesh scale={[0.85, 1.25, 0.35]} castShadow>
-                <sphereGeometry args={[0.32, 16, 16]} />
-                <meshPhysicalMaterial color="#A85832" roughness={0.45} clearcoat={0.4} />
+              <mesh scale={[0.85, 1.25, 0.35]}>
+                <sphereGeometry args={[0.32, 14, 14]} />
+                <meshStandardMaterial color="#A85832" roughness={0.55} />
               </mesh>
               <mesh position={[0, 0.48, 0]}>
                 <boxGeometry args={[0.1, 0.54, 0.07]} />
@@ -351,11 +326,10 @@ export const ClayPet: React.FC<ClayPetProps> = ({
           ) : (
             /* Coral-Pink Mini Piano Keyboard with Clear White & Black Keys */
             <group>
-              <RoundedBox args={[1.12, 0.2, 0.54]} radius={0.08} smoothness={4} castShadow>
-                <meshPhysicalMaterial
+              <RoundedBox args={[1.12, 0.2, 0.54]} radius={0.08} smoothness={2}>
+                <meshStandardMaterial
                   color={species === 'bunny' ? '#FBBF24' : '#FF8FA3'}
                   roughness={0.45}
-                  clearcoat={0.3}
                 />
               </RoundedBox>
               {/* White Piano Keybed */}

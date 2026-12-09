@@ -12,8 +12,8 @@ export const LeafParticlesAndTrails: React.FC = () => {
   const leavesMeshRef = useRef<THREE.InstancedMesh>(null);
   const trailMeshRef = useRef<THREE.InstancedMesh>(null);
 
-  // 1. Falling leaves system
-  const LEAF_COUNT = 240;
+  // 1. Falling leaves system (Lightweight count for smooth 60 FPS)
+  const LEAF_COUNT = 48;
   const leafData = useMemo(() => {
     const data: Array<{
       x: number;
@@ -64,8 +64,8 @@ export const LeafParticlesAndTrails: React.FC = () => {
     return data;
   }, []);
 
-  // 2. Dynamic leaf trail pool behind footsteps
-  const TRAIL_COUNT = 80;
+  // 2. Dynamic leaf trail pool behind footsteps (Lightweight pool for 60 FPS)
+  const TRAIL_COUNT = 24;
   const trailData = useMemo(() => {
     return Array.from({ length: TRAIL_COUNT }, () => ({
       x: 0,

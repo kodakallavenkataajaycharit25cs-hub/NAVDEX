@@ -60,7 +60,7 @@ export const WalkAndArrivalHUD: React.FC = () => {
 
   if (uiMode === 'arrived') {
     return (
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto flex w-full max-w-[430px] flex-col justify-end p-4">
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto flex w-full max-w-[430px] flex-col justify-end px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
         <motion.div
           role="dialog"
           aria-label="Destination arrival celebration"
@@ -131,7 +131,7 @@ export const WalkAndArrivalHUD: React.FC = () => {
     demoSpeed === 0 ? '0.0 m/s (Sitting)' : demoSpeed === 4 ? '5.4 m/s (4×)' : '1.4 m/s';
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 mx-auto flex w-full max-w-[430px] flex-col justify-end px-4 pb-5">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 mx-auto flex w-full max-w-[430px] flex-col justify-end px-3 sm:px-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]">
       {/* Demo Mode Pacing Pill (Pass 3 — 3A: Pause / Pet Sits · 1x · 4x Fast-Forward) */}
       <AnimatePresence>
         {demoMode && (
@@ -140,18 +140,19 @@ export const WalkAndArrivalHUD: React.FC = () => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 10 }}
             transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-            className="pointer-events-auto mb-2.5 flex items-center justify-between rounded-full bg-[#FFFDF9] px-3 py-1.5 shadow-pill border border-[#1D2440]/10"
+            className="pointer-events-auto mb-2.5 flex flex-wrap items-center justify-between gap-1.5 rounded-[22px] sm:rounded-full bg-[#FFFDF9] px-3 py-1.5 shadow-pill border border-[#1D2440]/10"
           >
             <span className="flex items-center gap-1.5 text-xs font-bold text-[#525B7A]">
-              <span className="h-2 w-2 rounded-full bg-[#F59E0B]" />
-              Demo Walk Pacing
+              <span className="h-2 w-2 shrink-0 rounded-full bg-[#F59E0B]" />
+              <span className="sm:hidden">Pacing</span>
+              <span className="hidden sm:inline">Demo Walk Pacing</span>
             </span>
             <div className="flex items-center gap-1">
               {(
                 [
-                  { speed: 0 as DemoSpeed, label: 'Pause (Sit)', icon: Pause },
-                  { speed: 1 as DemoSpeed, label: '1× Walk', icon: Play },
-                  { speed: 4 as DemoSpeed, label: '4× Fast', icon: FastForward },
+                  { speed: 0 as DemoSpeed, label: 'Pause (Sit)', short: 'Pause', icon: Pause },
+                  { speed: 1 as DemoSpeed, label: '1× Walk', short: '1×', icon: Play },
+                  { speed: 4 as DemoSpeed, label: '4× Fast', short: '4×', icon: FastForward },
                 ] as const
               ).map((btn) => {
                 const Icon = btn.icon;
@@ -162,14 +163,15 @@ export const WalkAndArrivalHUD: React.FC = () => {
                     type="button"
                     whileTap={{ scale: 0.94 }}
                     onClick={() => setDemoSpeed(btn.speed)}
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    className={`inline-flex min-h-[32px] items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${
                       active
                         ? 'bg-[#5A4FE8] text-white'
                         : 'bg-[#F4F1EA] text-[#1D2440] hover:bg-[#EDE9FE]'
                     }`}
                   >
-                    <Icon className="h-3 w-3" />
-                    <span>{btn.label}</span>
+                    <Icon className="h-3 w-3 shrink-0" />
+                    <span className="sm:hidden">{btn.short}</span>
+                    <span className="hidden sm:inline">{btn.label}</span>
                   </motion.button>
                 );
               })}
@@ -183,7 +185,7 @@ export const WalkAndArrivalHUD: React.FC = () => {
         initial={{ opacity: 0, y: 35 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ type: 'spring', damping: 26, stiffness: 320 }}
-        className="pointer-events-auto rounded-[26px] bg-[#FFFDF9] p-4 shadow-sheet border border-[#1D2440]/10"
+        className="pointer-events-auto rounded-[26px] bg-[#FFFDF9] p-3.5 sm:p-4 shadow-sheet border border-[#1D2440]/10"
       >
         {/* Landmark Turn Row */}
         <div className="flex items-center gap-3">
@@ -200,7 +202,7 @@ export const WalkAndArrivalHUD: React.FC = () => {
             <div className="truncate font-display text-base font-bold text-[#1D2440]">
               {currentStep?.instruction ?? `Follow ${profile.petName} to ${destPlace?.shortLabel}`}
             </div>
-            <div className="text-xs font-medium text-[#525B7A]">
+            <div className="truncate text-xs font-medium text-[#525B7A] tabular-nums">
               {demoSpeed === 0
                 ? `${profile.petName} is sitting and waiting for you`
                 : `${remainingM} m left to ${destPlace?.name ?? 'destination'}`}
@@ -209,18 +211,18 @@ export const WalkAndArrivalHUD: React.FC = () => {
         </div>
 
         {/* Declutter Rule 7.2: Two Stat Chips (Speed, Est. Steps) + ETA Pill + Stop */}
-        <div className="mt-3.5 flex items-center justify-between gap-2 pt-3 border-t border-[#1D2440]/[0.07]">
-          <div className="flex items-center gap-1.5">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#1D2440]/[0.07]">
+          <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
             <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F1EA] px-2.5 py-1 text-xs font-semibold text-[#1D2440]">
-              <Gauge className="h-3.5 w-3.5 text-[#5A4FE8]" />
+              <Gauge className="h-3.5 w-3.5 shrink-0 text-[#5A4FE8]" />
               {speedLabel}
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F1EA] px-2.5 py-1 text-xs font-semibold text-[#1D2440]">
-              <Footprints className="h-3.5 w-3.5 text-[#5A4FE8]" />
+              <Footprints className="h-3.5 w-3.5 shrink-0 text-[#5A4FE8]" />
               ~{remainingSteps} steps
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-[#EDE9FE] px-2.5 py-1 text-xs font-bold text-[#5A4FE8]">
-              <Navigation className="h-3 w-3" />
+              <Navigation className="h-3 w-3 shrink-0" />
               {remainingMin} min
             </span>
           </div>
@@ -230,7 +232,7 @@ export const WalkAndArrivalHUD: React.FC = () => {
             whileTap={{ scale: 0.94 }}
             onClick={() => stopWalk()}
             aria-label="Stop walking navigation"
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#FEE2E2] px-3.5 py-1.5 font-display text-xs font-bold text-[#991B1B]"
+            className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full bg-[#FEE2E2] px-3.5 py-1.5 font-display text-xs font-bold text-[#991B1B]"
           >
             <Square className="h-3 w-3 fill-current" />
             <span>Stop</span>
