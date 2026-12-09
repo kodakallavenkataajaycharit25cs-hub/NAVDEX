@@ -1,3 +1,5 @@
+import { accountRequest } from '../store/account';
+import { DEFAULT_PROFILE } from '../store/storage';
 import Fuse from 'fuse.js';
 import {
   Calendar,
@@ -51,6 +53,26 @@ export const BottomSheets: React.FC = () => {
   const setDemoMode = useCampusStore((s) => s.setDemoMode);
   const setUIMode = useCampusStore((s) => s.setUIMode);
   const replayOnboarding = useCampusStore((s) => s.replayOnboarding);
+
+  const accountName = useCampusStore(s => s.accountName);
+  const [accountError, setAccountError] = useState('');
+  const [signingOut, setSigningOut] = useState(false);
+  async function openAccount() {
+    if (accountName) {
+      setSigningOut(true);
+      try {
+        await accountRequest('logout');
+        useCampusStore.getState().updateProfile(DEFAULT_PROFILE);
+        useCampusStore.getState().setDemoMode(true);
+        window.location.reload();
+      } catch {
+        setAccountError('Could not sign out. Check your connection and try again.');
+        setSigningOut(false);
+      }
+    } else {
+      replayOnboarding();
+    }
+  }
 
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'all' | PlaceCategory>('all');
@@ -587,19 +609,21 @@ export const BottomSheets: React.FC = () => {
 
               <div className="py-3.5">
                 <div className="font-display text-sm font-bold text-[#1D2440]">
-                  5-Minute Graded Presentation Reset
+                  Account
                 </div>
                 <p className="mt-0.5 text-xs text-[#525B7A]">
-                  Replays Beat #1 (Email + OTP eye-cover/peek login) and Beat #2 (Character &amp; Pet Studio).
+                  {accountName ? 'Signed in as ' + accountName : 'Exploring as a guest'}
                 </p>
                 <button
                   type="button"
-                  onClick={() => replayOnboarding()}
+                  disabled={signingOut}
+                  onClick={openAccount}
                   className="mt-2.5 inline-flex items-center gap-2 rounded-full bg-[#EDE9FE] px-4 py-2 font-display text-xs font-bold text-[#5A4FE8]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Replay Onboarding &amp; Login</span>
+                  <span>{accountName ? 'Sign out' : 'Log in or create account'}</span>
                 </button>
+                {accountError && <p role="alert">{accountError}</p>}
               </div>
             </div>
           </div>

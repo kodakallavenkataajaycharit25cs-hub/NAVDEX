@@ -11,6 +11,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@netlify/blobs": "^11.1.12",
     "@react-three/drei": "^9.114.0",
     "@react-three/fiber": "^8.17.10",
     "@supabase/supabase-js": "^2.45.4",
@@ -26,6 +27,7 @@
     "zustand": "^5.0.1"
   },
   "devDependencies": {
+    "@netlify/vite-plugin": "^3.2.0",
     "@types/animejs": "^3.1.13",
     "@types/canvas-confetti": "^1.6.4",
     "@types/react": "^18.3.11",

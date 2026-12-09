@@ -6,6 +6,7 @@ import { CampusEvent, SEEDED_EVENTS } from '../data/campusEvents';
 import { evaluateCampusLocation, LocationSource } from '../location/locationEngine';
 import { findRoute, RouteResult } from '../navigation/astar';
 import {
+  DEFAULT_PROFILE,
   safeLoadStorage,
   safeSaveStorage,
   sanitizeName,
@@ -33,6 +34,8 @@ export type ActiveSheet =
 export type DemoSpeed = 0 | 1 | 4;
 
 export interface CampusStoreState {
+  accountName: string | null;
+  acceptAccount: (username: string) => void;
   uiMode: UIMode;
   activeSheet: ActiveSheet;
   profile: UserCharacterProfile;
@@ -83,7 +86,14 @@ teleportCharacterInRef(
 );
 
 export const useCampusStore = create<CampusStoreState>((set, get) => ({
-  uiMode: persisted.profile.onboardingComplete ? 'explore' : 'auth',
+  accountName: null,
+  acceptAccount: username => {
+    const previous = get().profile;
+    const profile = previous.displayName === username && previous.email === '' ? previous : DEFAULT_PROFILE;
+    set({ accountName: username });
+    get().updateProfile({ ...profile, displayName: username, email: '', onboardingComplete: true });
+  },
+  uiMode: persisted.profile.onboardingComplete && persisted.profile.email === 'guest@campus.edu' ? 'explore' : 'auth',
   activeSheet: 'none',
   profile: persisted.profile,
   demoMode: persisted.demoMode,
