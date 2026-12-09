@@ -189,10 +189,23 @@ describe('Pixel System: Final World Design Map, Collision & Road A*', () => {
 
     for (const place of CAMPUS_PLACES) {
       const pt = worldToPixel(place.worldPos);
-      expect(pt.x, `${place.id} x out of campus bounds`).toBeGreaterThanOrEqual(114);
-      expect(pt.x, `${place.id} x out of campus bounds`).toBeLessThanOrEqual(1260);
-      expect(pt.y, `${place.id} y out of campus bounds`).toBeGreaterThanOrEqual(92);
-      expect(pt.y, `${place.id} y out of campus bounds`).toBeLessThanOrEqual(1020);
+      expect(isPositionBlocked(pt.x, pt.y, 4), `${place.id} landed in blocked area (${pt.x},${pt.y})`).toBe(false);
+    }
+
+    // Case 006: Even extreme GPS points anywhere within the 320m geofence must never land in the outer pine forest
+    const edgeSamples = [
+      { x: -250, z: -200 },
+      { x: -200, z: 0 },
+      { x: -150, z: -150 },
+      { x: 0, z: -250 },
+      { x: 200, z: 0 },
+      { x: 0, z: 250 },
+      { x: 200, z: 200 },
+      { x: -200, z: 200 },
+    ];
+    for (const sample of edgeSamples) {
+      const pt = worldToPixel(sample);
+      expect(isPositionBlocked(pt.x, pt.y, 4), `Edge GPS (${sample.x},${sample.z}) landed in forest/wall (${pt.x},${pt.y})`).toBe(false);
     }
 
     const fuse = new Fuse(CAMPUS_PLACES, {

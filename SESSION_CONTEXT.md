@@ -74,3 +74,12 @@
 - **Root Cause:** `worldToPixel.ts` only anchored 9 buildings (omitting `E1 -> ECE`, `COE -> AIML`, `LIB -> NB`, `SIC -> FIRST_GRADE`, `S1 -> ARCH_STUDIO`, `TEMP -> PARKING`), `PixelCampusWorld.tsx` never recomputed `activePixelWaypointsRef` on `liveFix` updates, and `campusPlaces.ts` lacked IT/ISE/AIML/ECE aliases.
 - **Guard / Fix:** Expanded `worldToPixel.ts` to 15 geographically matched anchors with walkable campus interior clamping, snapped initial `liveFix` and dynamically recomputed 2D shortest paths on every `liveFix` update (including all 21 2D map buildings), added IT/ISE/AIML/ECE search aliases, and fixed `currentBlockId` teleport gating.
 - **Files:** `src/pixel/worldToPixel.ts`, `src/pixel/PixelCampusWorld.tsx`, `src/data/campusPlaces.ts`, `src/pixel/pixelTilemap.ts`, `src/pixel/__tests__/pixelSystem.test.ts`
+
+---
+
+## Case 006 — Character Invisible During GPS Acquisition & Landing in Outer Pine Forest
+- **Date:** 2026-12-09
+- **Symptom:** Turning on Live GPS hid the character/pet completely while waiting for a fix (`liveFix === null`), and western/north-western GPS fixes inside the 320m geofence extrapolated to `(114, 92)` directly inside the top-left pine forest trees.
+- **Root Cause:** `PixelCampusWorld.tsx` set `playerSprite.visible = storeState.demoMode || !!storeState.liveFix`, and `worldToPixel.ts` clamped out-of-bounds projections to a naive rectangle `[114..1260] × [92..1020]` even though `x < 332` is solid pine forest above `y = 740`.
+- **Guard / Fix:** Kept `playerSprite.visible` & `petSprite.visible` always `true`, updated `currentAreaName` without the `180px` stale cutoff, added `snapPixelToNearestRoad` in `pixelTilemap.ts`, and snapped any blocked `worldToPixel` result onto the nearest walkable yellow road.
+- **Files:** `src/pixel/pixelTilemap.ts`, `src/pixel/worldToPixel.ts`, `src/pixel/PixelCampusWorld.tsx`, `src/pixel/__tests__/pixelSystem.test.ts`

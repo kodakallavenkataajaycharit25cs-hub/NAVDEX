@@ -896,8 +896,9 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
           // ==========================================
           // 3. UPDATE SPRITE TEXTURES & DEPTH ORDER
           // ==========================================
-          playerSprite.visible = storeState.demoMode || !!storeState.liveFix;
-          petSprite.visible = playerSprite.visible;
+          // Case 006: Keep character & pet visible while GPS acquires or checks signal (never vanish on map)
+          playerSprite.visible = true;
+          petSprite.visible = true;
           playerSprite.x = Math.round(playerPos.x);
           playerSprite.y = Math.round(playerPos.y);
           playerSprite.texture = getCachedPlayerTexture(
@@ -1056,7 +1057,7 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
                 closest = b;
               }
             }
-            if (closest && closestDist < 180) {
+            if (closest) {
               setCurrentAreaName(closest.name.toUpperCase());
             }
             setNearbyBuilding(closest && closestDist < 42 ? closest : null);

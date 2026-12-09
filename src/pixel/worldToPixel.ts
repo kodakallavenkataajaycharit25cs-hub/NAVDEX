@@ -1,6 +1,10 @@
 import { PLACES_BY_ID } from '../data/campusPlaces';
 import { WorldXZ } from '../navigation/projection';
-import { PIXEL_BUILDINGS_BY_ID } from './pixelTilemap';
+import {
+  isPositionBlocked,
+  PIXEL_BUILDINGS_BY_ID,
+  snapPixelToNearestRoad,
+} from './pixelTilemap';
 
 // Case 005: Pair all geographically aligned GPS landmarks to their 2D map entrances so
 // north-west tech blocks (E1/ECE, COE/IT/AIML, CSE) and south-west wings (LIB/NB, SIC, S1)
@@ -27,12 +31,6 @@ const anchors = ANCHOR_PAIRS.map(([gpsId, pixelId]) => ({
   world: PLACES_BY_ID[gpsId].worldPos,
   pixel: PIXEL_BUILDINGS_BY_ID[pixelId],
 }));
-
-// Keep projected GPS coordinates within the walkable campus interior (inside the forest cliffs)
-const CAMPUS_MIN_X = 114;
-const CAMPUS_MAX_X = 1260;
-const CAMPUS_MIN_Y = 92;
-const CAMPUS_MAX_Y = 1020;
 
 function affinePixel(world: WorldXZ) {
   const [a, b, c] = anchors;
@@ -64,8 +62,12 @@ export function worldToPixel(world: WorldXZ) {
     dy += weight * anchor.dy;
     weights += weight;
   }
-  return {
-    x: Math.min(CAMPUS_MAX_X, Math.max(CAMPUS_MIN_X, base.x + dx / weights)),
-    y: Math.min(CAMPUS_MAX_Y, Math.max(CAMPUS_MIN_Y, base.y + dy / weights)),
-  };
+  const rawX = base.x + dx / weights;
+  const rawY = base.y + dy / weights;
+
+  // Case 006: Never place the live GPS character inside the pine forest border or inside solid building walls
+  if (isPositionBlocked(rawX, rawY, 4)) {
+    return snapPixelToNearestRoad(rawX, rawY);
+  }
+  return { x: rawX, y: rawY };
 }

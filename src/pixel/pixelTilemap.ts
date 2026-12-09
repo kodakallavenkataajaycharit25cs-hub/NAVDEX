@@ -690,6 +690,30 @@ export function findNearestRoadNode(px: number, py: number): PixelRoadNode {
   return best;
 }
 
+/**
+ * Case 006: Projects any pixel coordinate (e.g. a drifted/edge GPS reading) onto the nearest
+ * point along the walkable yellow-road network so the character never renders in the pine forest
+ * or inside a solid building footprint.
+ */
+export function snapPixelToNearestRoad(px: number, py: number): { x: number; y: number } {
+  let bestX = PIXEL_ROAD_NODES.N_GATE.x;
+  let bestY = PIXEL_ROAD_NODES.N_GATE.y;
+  let bestDist = Infinity;
+
+  for (const [a, b] of PIXEL_ROAD_EDGES) {
+    const na = PIXEL_ROAD_NODES[a];
+    const nb = PIXEL_ROAD_NODES[b];
+    if (!na || !nb) continue;
+    const proj = projectPointToSegment(px, py, na.x, na.y, nb.x, nb.y);
+    if (proj.dist < bestDist) {
+      bestDist = proj.dist;
+      bestX = proj.x;
+      bestY = proj.y;
+    }
+  }
+  return { x: bestX, y: bestY };
+}
+
 export interface PixelRouteResult {
   ok: boolean;
   waypoints: Array<{ x: number; y: number }>;
