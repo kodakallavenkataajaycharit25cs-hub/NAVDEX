@@ -73,7 +73,10 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = () => {
   const liveFix = useCampusStore((s) => s.liveFix);
   const currentBlockId = useCampusStore((s) => s.currentBlockId);
   const selectedPlaceId = useCampusStore((s) => s.selectedPlaceId);
+  const pendingPixelDestId = useCampusStore((s) => s.pendingPixelDestId);
   const selectDestination = useCampusStore((s) => s.selectDestination);
+  const requestPixelDestination = useCampusStore((s) => s.requestPixelDestination);
+  const recordPassportVisit = useCampusStore((s) => s.recordPassportVisit);
   const setCurrentBlock = useCampusStore((s) => s.setCurrentBlock);
   const triggerArrival = useCampusStore((s) => s.triggerArrival);
   const syncWalkProgress = useCampusStore((s) => s.syncWalkProgressFromFrame);
@@ -266,6 +269,7 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = () => {
         playerAnimRef.current = 'celebrate';
         petAnimRef.current = 'celebrate';
         triggerPetEmote('heart');
+        recordPassportVisit(activeLocal.building.id, activeLocal.route.distanceM, false);
         setLocal2DWalk({ ...activeLocal, phase: 'arrived', route: nextRoute });
       } else {
         setLocal2DWalk({ ...activeLocal, route: nextRoute });
@@ -282,7 +286,17 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = () => {
         waypointIdxRef.current = 0;
       }
     }
-  }, [demoMode, liveFix, selectedPlaceId, triggerPetEmote]);
+  }, [demoMode, liveFix, selectedPlaceId, triggerPetEmote, recordPassportVisit]);
+
+  // Open any of the 21 map buildings requested from the Campus Passport sheet
+  useEffect(() => {
+    if (!pendingPixelDestId) return;
+    const target = getPixelBuilding(pendingPixelDestId);
+    requestPixelDestination(null);
+    if (target) {
+      handleSelectMapBuilding(target);
+    }
+  }, [pendingPixelDestId, requestPixelDestination, handleSelectMapBuilding]);
 
   // Recompute exact yellow-road 2D route whenever global selectedPlaceId or walk mode updates
   useEffect(() => {
@@ -793,6 +807,7 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = () => {
                   playerAnimRef.current = 'celebrate';
                   petAnimRef.current = 'celebrate';
                   triggerPetEmote('heart');
+                  recordPassportVisit(localWalk.building.id, localWalk.route.distanceM, false);
                   setLocal2DWalk({ ...localWalk, phase: 'arrived' });
                   try {
                     confetti({
@@ -1051,6 +1066,11 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = () => {
               }
             }
             setNearbyBuilding(closest && closestDist < 42 ? closest : null);
+            // Auto-discover new Campus Passport stamps when walking right up to any of the 21 entrances
+            if (closest && closestDist < 34 && !storeState.passport.discovered[closest.id]) {
+              recordPassportVisit(closest.id, 0, true);
+              triggerPetEmote('heart');
+            }
           }
         });
       } catch (err) {
@@ -1119,6 +1139,7 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = () => {
     handleSelectMapBuilding,
     triggerArrival,
     syncWalkProgress,
+    recordPassportVisit,
     getCachedPlayerTexture,
     getCachedPetTexture,
     triggerPetEmote,

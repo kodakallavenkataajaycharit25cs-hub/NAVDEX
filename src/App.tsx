@@ -7,6 +7,7 @@ import { useCampusStore } from './store/useCampusStore';
 import { AuthAndOnboardingModal } from './ui/AuthAndOnboardingModal';
 import { BottomSheets } from './ui/BottomSheets';
 import { HomeExploreHUD } from './ui/HomeExploreHUD';
+import { StampToast } from './ui/StampToast';
 import { WalkAndArrivalHUD } from './ui/WalkAndArrivalHUD';
 
 export const App: React.FC = () => {
@@ -66,6 +67,7 @@ export const App: React.FC = () => {
       </header>
 
       {/* Centered 430px Max-Width Soft Diorama HUD & Sheet Layers */}
+      <StampToast />
       <HomeExploreHUD />
       <WalkAndArrivalHUD />
       <BottomSheets />

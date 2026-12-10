@@ -1,7 +1,8 @@
-import { ChevronDown, ChevronRight, Search } from 'lucide-react';
+import { Award, ChevronDown, ChevronRight, Search } from 'lucide-react';
 import { motion } from 'motion/react';
 import React from 'react';
 import { PLACES_BY_ID } from '../data/campusPlaces';
+import { TOTAL_PASSPORT_STAMPS } from '../store/passport';
 import { useCampusStore } from '../store/useCampusStore';
 
 /**
@@ -15,6 +16,7 @@ export const HomeExploreHUD: React.FC = () => {
   const currentBlockId = useCampusStore((s) => s.currentBlockId);
   const clusterCandidates = useCampusStore((s) => s.clusterCandidates);
   const demoMode = useCampusStore((s) => s.demoMode);
+  const passport = useCampusStore((s) => s.passport);
   const setActiveSheet = useCampusStore((s) => s.setActiveSheet);
   const setCurrentBlock = useCampusStore((s) => s.setCurrentBlock);
 
@@ -23,6 +25,7 @@ export const HomeExploreHUD: React.FC = () => {
   }
 
   const currentPlace = PLACES_BY_ID[currentBlockId] ?? PLACES_BY_ID['GATE'];
+  const stampCount = Object.keys(passport.discovered).length;
 
   return (
     <motion.div
@@ -56,14 +59,28 @@ export const HomeExploreHUD: React.FC = () => {
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveSheet('location-picker')}
-            className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full bg-[#F2F1FE] px-2.5 py-1 text-xs font-bold text-[#5A4FE8] hover:bg-[#E4E1FD] transition-colors"
-          >
-            <span>Change</span>
-            <ChevronDown className="h-3 w-3" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setActiveSheet('passport')}
+              aria-label={`Open Campus Passport: ${stampCount} of ${TOTAL_PASSPORT_STAMPS} blocks discovered`}
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#F7F4EC] px-2.5 py-1 text-xs font-bold text-[#1D2440] hover:bg-[#F2F1FE] hover:text-[#5A4FE8] transition-colors tabular-nums"
+            >
+              <Award className="h-3.5 w-3.5 text-[#5A4FE8]" />
+              <span>
+                {stampCount}/{TOTAL_PASSPORT_STAMPS}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveSheet('location-picker')}
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#F2F1FE] px-2.5 py-1 text-xs font-bold text-[#5A4FE8] hover:bg-[#E4E1FD] transition-colors"
+            >
+              <span>Change</span>
+              <ChevronDown className="h-3 w-3" />
+            </button>
+          </div>
         </div>
 
         {/* Inline Dense Cluster Disambiguation Pills (only when inside <15m cluster) */}

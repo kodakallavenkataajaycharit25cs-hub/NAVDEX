@@ -6,6 +6,14 @@ import { CampusEvent, SEEDED_EVENTS } from '../data/campusEvents';
 import { evaluateCampusLocation, LocationSource } from '../location/locationEngine';
 import { findRoute, RouteResult } from '../navigation/astar';
 import {
+  applyPassportVisit,
+  CampusPassportState,
+  createInitialPassport,
+  safeLoadPassport,
+  safeSavePassport,
+  StampToastEvent,
+} from './passport';
+import {
   DEFAULT_PROFILE,
   safeLoadStorage,
   safeSaveStorage,
@@ -29,6 +37,7 @@ export type ActiveSheet =
   | 'menu'
   | 'events'
   | 'location-picker'
+  | 'passport'
   | 'settings';
 
 export type DemoSpeed = 0 | 1 | 4;
@@ -55,6 +64,9 @@ export interface CampusStoreState {
   currentDirectionIndex: number;
   announcement: string;
   webglLost: boolean;
+  passport: CampusPassportState;
+  recentStampToast: StampToastEvent | null;
+  pendingPixelDestId: string | null;
 
   // Actions
   setUIMode: (mode: UIMode) => void;
@@ -62,6 +74,10 @@ export interface CampusStoreState {
   updateProfile: (partial: Partial<UserCharacterProfile>) => void;
   setCurrentBlock: (blockId: string, source?: LocationSource) => void;
   selectDestination: (placeId: string) => void;
+  requestPixelDestination: (pixelBuildingId: string | null) => void;
+  recordPassportVisit: (placeOrPixelId: string, distanceM?: number, onlyIfNew?: boolean) => void;
+  dismissStampToast: () => void;
+  resetPassport: () => void;
   startWalk: (destPlaceId?: string) => void;
   stopWalk: () => void;
   setDemoSpeed: (speed: DemoSpeed) => void;
@@ -78,6 +94,7 @@ const persisted = safeLoadStorage();
 const initialBlock = PLACES_BY_ID[persisted.lastBlockId] ? persisted.lastBlockId : 'GATE';
 const initialPlace = PLACES_BY_ID[initialBlock];
 const initialSnap = evaluateCampusLocation(initialPlace.worldPos);
+const initialPassport = safeLoadPassport(initialSnap.nearestBlockId);
 
 teleportCharacterInRef(
   initialPlace.entranceVisualPos.x,
@@ -104,6 +121,10 @@ export const useCampusStore = create<CampusStoreState>((set, get) => ({
     if (state.demoMode) return;
     const snap = evaluateCampusLocation(fix.world);
     set({ liveFix: fix, currentBlockId: snap.nearestBlockId, clusterCandidates: snap.clusterCandidates, locationSource: 'gps' });
+    // Auto-discover new campus stamps when physically standing near a block with accurate GPS
+    if (fix.accuracy <= 30 && snap.nearestDistanceM <= 25) {
+      get().recordPassportVisit(snap.nearestBlockId, 0, true);
+    }
     if (state.uiMode === 'walk' && state.activeRoute && state.selectedPlaceId) {
       const dest = PLACES_BY_ID[state.selectedPlaceId];
       const remaining = distanceXZ(fix.world, dest.worldPos);
@@ -127,10 +148,40 @@ export const useCampusStore = create<CampusStoreState>((set, get) => ({
   currentDirectionIndex: 0,
   announcement: `Welcome to Campus World. Currently near ${initialPlace.name}.`,
   webglLost: false,
+  passport: initialPassport,
+  recentStampToast: null,
+  pendingPixelDestId: null,
 
   setUIMode: (mode) => set({ uiMode: mode }),
 
   setActiveSheet: (sheet) => set({ activeSheet: sheet }),
+
+  requestPixelDestination: (pixelBuildingId) => set({ pendingPixelDestId: pixelBuildingId }),
+
+  recordPassportVisit: (placeOrPixelId, distanceM = 0, onlyIfNew = false) => {
+    const { next, toast } = applyPassportVisit(get().passport, placeOrPixelId, distanceM, onlyIfNew);
+    if (!toast) return;
+    safeSavePassport(next);
+    set({
+      passport: next,
+      recentStampToast: toast.isNew ? toast : get().recentStampToast,
+      announcement: toast.isNew
+        ? `New Campus Passport stamp unlocked: ${toast.buildingName}! +${toast.xpGained} XP.`
+        : get().announcement,
+    });
+  },
+
+  dismissStampToast: () => set({ recentStampToast: null }),
+
+  resetPassport: () => {
+    const fresh = createInitialPassport(get().currentBlockId);
+    safeSavePassport(fresh);
+    set({
+      passport: fresh,
+      recentStampToast: null,
+      announcement: 'Campus Passport reset.',
+    });
+  },
 
   updateProfile: (partial) => {
     const current = get().profile;
@@ -285,6 +336,7 @@ export const useCampusStore = create<CampusStoreState>((set, get) => ({
   triggerArrival: () => {
     const destId = get().selectedPlaceId ?? get().currentBlockId;
     const destPlace = PLACES_BY_ID[destId];
+    const walkedM = get().activeRoute?.totalDistanceM ?? 0;
     if (destPlace) {
       teleportCharacterInRef(
         destPlace.entranceVisualPos.x,
@@ -292,11 +344,12 @@ export const useCampusStore = create<CampusStoreState>((set, get) => ({
         0
       );
     }
+    get().recordPassportVisit(destId, walkedM, false);
     set({
       uiMode: 'arrived',
       activeSheet: 'none',
       currentBlockId: destId,
-      walkProgressM: get().activeRoute?.totalDistanceM ?? 0,
+      walkProgressM: walkedM,
       announcement: `You and ${get().profile.petName} made it to ${destPlace?.name ?? destId}!`,
     });
   },

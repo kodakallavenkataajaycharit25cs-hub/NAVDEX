@@ -1,11 +1,20 @@
 import { accountRequest } from '../store/account';
+import {
+  getPassportBadges,
+  getPassportLevel,
+  PassportBadge,
+  TOTAL_PASSPORT_STAMPS,
+} from '../store/passport';
 import { DEFAULT_PROFILE } from '../store/storage';
 import Fuse from 'fuse.js';
 import {
+  Award,
   Calendar,
   Check,
   ChevronRight,
+  Coffee,
   Compass,
+  Cpu,
   Footprints,
   LogOut,
   MapPin,
@@ -14,13 +23,24 @@ import {
   Search,
   Settings,
   Sparkles,
+  Trophy,
   User,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CAMPUS_PLACES, PlaceCategory, PLACES_BY_ID } from '../data/campusPlaces';
+import { PIXEL_BUILDINGS } from '../pixel/pixelTilemap';
 import { useCampusStore } from '../store/useCampusStore';
+
+const BADGE_ICON_MAP: Record<PassportBadge['icon'], React.ComponentType<{ className?: string }>> = {
+  footprints: Footprints,
+  cpu: Cpu,
+  coffee: Coffee,
+  trophy: Trophy,
+  compass: Compass,
+  award: Award,
+};
 
 const CATEGORY_FILTERS: Array<{ id: 'all' | PlaceCategory; label: string; color: string }> = [
   { id: 'all', label: 'All (25)', color: '#5A4FE8' },
@@ -47,8 +67,11 @@ export const BottomSheets: React.FC = () => {
   const events = useCampusStore((s) => s.events);
   const demoMode = useCampusStore((s) => s.demoMode);
   const profile = useCampusStore((s) => s.profile);
+  const passport = useCampusStore((s) => s.passport);
 
   const selectDestination = useCampusStore((s) => s.selectDestination);
+  const requestPixelDestination = useCampusStore((s) => s.requestPixelDestination);
+  const resetPassport = useCampusStore((s) => s.resetPassport);
   const startWalk = useCampusStore((s) => s.startWalk);
   const setCurrentBlock = useCampusStore((s) => s.setCurrentBlock);
   const setDemoMode = useCampusStore((s) => s.setDemoMode);
@@ -112,6 +135,9 @@ export const BottomSheets: React.FC = () => {
   const matchingEvents = selectedPlace
     ? events.filter((e) => e.placeId === selectedPlace.id)
     : [];
+  const passportLevel = getPassportLevel(passport.xp);
+  const passportBadges = getPassportBadges(passport);
+  const discoveredCount = Object.keys(passport.discovered).length;
 
   return (
     <AnimatePresence>
@@ -369,9 +395,16 @@ export const BottomSheets: React.FC = () => {
             <div className="mt-1 divide-y divide-[#1D2440]/[0.07]">
               {[
                 {
+                  id: 'passport',
+                  label: 'Campus Passport',
+                  sub: `${discoveredCount}/${TOTAL_PASSPORT_STAMPS} stamps · Lv. ${passportLevel.level} ${passportLevel.title}`,
+                  icon: Award,
+                  onClick: () => setActiveSheet('passport'),
+                },
+                {
                   id: 'navigate',
                   label: 'Navigate',
-                  sub: 'Search all 25 campus blocks & calculate A* routes',
+                  sub: 'Search campus blocks & calculate shortest routes',
                   icon: Navigation,
                   onClick: () => setActiveSheet('search'),
                 },
@@ -569,7 +602,196 @@ export const BottomSheets: React.FC = () => {
           </div>
         )}
 
-        {/* 6. SETTINGS & DEMO CONTROLS SHEET */}
+        {/* 6. CAMPUS PASSPORT SHEET (21 Collectible Building Stamps, XP & Achievement Badges) */}
+        {activeSheet === 'passport' && (
+          <div>
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#1D2440]/[0.07]">
+              <div>
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F2F1FE] px-2.5 py-0.5 text-xs font-bold text-[#5A4FE8]">
+                  <Award className="h-3.5 w-3.5" />
+                  <span>
+                    Lv. {passportLevel.level} · {passportLevel.title}
+                  </span>
+                </div>
+                <h2 className="mt-1.5 font-display text-xl font-bold text-[#1D2440]">
+                  Campus Passport
+                </h2>
+                <p className="text-xs text-[#5B6384]">
+                  Walk to blocks to stamp all {TOTAL_PASSPORT_STAMPS} campus spots. Tap any stamp to go!
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveSheet('none')}
+                aria-label="Close campus passport"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F7F4EC] text-[#5B6384] hover:text-[#1D2440]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* XP Progress & 3 Inline Metrics (Zero nested cards, tabular-nums) */}
+            <div className="py-3.5 border-b border-[#1D2440]/[0.07]">
+              <div className="flex items-center justify-between text-xs font-bold text-[#1D2440] tabular-nums">
+                <span>{passportLevel.currentXp} XP</span>
+                <span className="text-[#5B6384]">
+                  {passportLevel.nextLevelXp
+                    ? `${passportLevel.nextLevelXp - passportLevel.currentXp} XP to Lv. ${passportLevel.level + 1}`
+                    : 'Max Explorer Rank'}
+                </span>
+              </div>
+              <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-[#F7F4EC]">
+                <div
+                  className="h-full rounded-full bg-[#5A4FE8] transition-all duration-300"
+                  style={{ width: `${passportLevel.progressPct}%` }}
+                />
+              </div>
+
+              <div className="mt-3 grid grid-cols-3 divide-x divide-[#1D2440]/[0.07] text-center tabular-nums">
+                <div className="px-1">
+                  <div className="font-display text-lg font-bold text-[#1D2440]">
+                    {discoveredCount}/{TOTAL_PASSPORT_STAMPS}
+                  </div>
+                  <div className="text-[11px] font-medium text-[#5B6384]">Stamps</div>
+                </div>
+                <div className="px-1">
+                  <div className="font-display text-lg font-bold text-[#1D2440]">
+                    {passport.totalSteps.toLocaleString()}
+                  </div>
+                  <div className="text-[11px] font-medium text-[#5B6384]">Steps</div>
+                </div>
+                <div className="px-1">
+                  <div className="font-display text-lg font-bold text-[#1D2440]">
+                    {passport.totalDistanceM >= 1000
+                      ? `${(passport.totalDistanceM / 1000).toFixed(1)} km`
+                      : `${passport.totalDistanceM} m`}
+                  </div>
+                  <div className="text-[11px] font-medium text-[#5B6384]">Walked</div>
+                </div>
+              </div>
+            </div>
+
+            {/* 6 Collectible Explorer Badges (Horizontal scrollable rail) */}
+            <div className="py-3.5 border-b border-[#1D2440]/[0.07]">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#5B6384]">
+                  Badges
+                </span>
+                <span className="text-xs font-bold text-[#5A4FE8] tabular-nums">
+                  {passportBadges.filter((b) => b.unlocked).length}/{passportBadges.length} unlocked
+                </span>
+              </div>
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {passportBadges.map((badge) => {
+                  const Icon = BADGE_ICON_MAP[badge.icon];
+                  return (
+                    <div
+                      key={badge.id}
+                      title={badge.description}
+                      className={`flex w-[112px] shrink-0 flex-col items-start rounded-2xl p-2.5 ${
+                        badge.unlocked
+                          ? 'bg-[#F2F1FE] text-[#1D2440]'
+                          : 'bg-[#F7F4EC] text-[#5B6384] opacity-75'
+                      }`}
+                    >
+                      <span
+                        className={`flex h-7 w-7 items-center justify-center rounded-xl ${
+                          badge.unlocked
+                            ? 'bg-[#5A4FE8] text-white'
+                            : 'bg-[#FFFDF9] text-[#5B6384]'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                      </span>
+                      <div className="mt-2 line-clamp-1 font-display text-xs font-semibold">
+                        {badge.label}
+                      </div>
+                      <div className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-[#5B6384]">
+                        {badge.description}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 21 Interactive Building Stamps Grid */}
+            <div className="pt-3.5">
+              <div className="mb-2.5 flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#5B6384]">
+                  All {TOTAL_PASSPORT_STAMPS} Campus Stamps
+                </span>
+                <span className="text-[11px] font-medium text-[#5B6384]">
+                  Tap any block to navigate
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                {PIXEL_BUILDINGS.map((b) => {
+                  const record = passport.discovered[b.id];
+                  const stamped = Boolean(record);
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveSheet('none');
+                        requestPixelDestination(b.id);
+                      }}
+                      className={`flex min-h-[76px] flex-col justify-between rounded-2xl p-2.5 text-left transition-transform active:scale-95 ${
+                        stamped
+                          ? 'bg-[#FFFDF9] border border-[#5A4FE8]/30'
+                          : 'bg-[#F7F4EC]/75 border border-dashed border-[#1D2440]/15 hover:bg-[#F2F1FE]/60'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full border border-[#1D2440]/15"
+                          style={{ backgroundColor: stamped ? b.color : '#D8D5CE' }}
+                        />
+                        {stamped ? (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-[#E8F8EE] px-1.5 py-0.5 text-[10px] font-bold text-[#18633A] tabular-nums">
+                            <Check className="h-2.5 w-2.5 stroke-[3]" />
+                            {record.visits > 1 ? `×${record.visits}` : ''}
+                          </span>
+                        ) : (
+                          <Navigation className="h-3 w-3 text-[#5B6384]/70" />
+                        )}
+                      </div>
+                      <div className="mt-1.5">
+                        <div
+                          className={`truncate font-display text-xs font-semibold ${
+                            stamped ? 'text-[#1D2440]' : 'text-[#5B6384]'
+                          }`}
+                        >
+                          {b.shortLabel}
+                        </div>
+                        <div className="text-[10px] font-medium text-[#5B6384]">
+                          {stamped ? 'Stamped' : 'Tap to go'}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {discoveredCount > 1 && (
+                <div className="mt-4 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => resetPassport()}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#F7F4EC] px-3 py-1.5 text-xs font-semibold text-[#5B6384] hover:text-[#1D2440]"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>Reset Passport</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 7. SETTINGS & DEMO CONTROLS SHEET */}
         {activeSheet === 'settings' && (
           <div>
             <div className="flex items-center justify-between pb-2">
