@@ -10,8 +10,6 @@ import {
   MapPin,
   Navigation,
   PartyPopper,
-  PawPrint,
-  Sparkles,
   Square,
   X,
   Zap,
@@ -59,7 +57,7 @@ interface Local2DWalkState {
   route: PixelRouteResult;
 }
 
-export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio }) => {
+export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = () => {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
   const worldContainerRef = useRef<Container | null>(null);
@@ -153,9 +151,6 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
   const isSprintingRef = useRef(false);
   const [isSprinting, setIsSprinting] = useState(false);
 
-  const [currentAreaName, setCurrentAreaName] = useState<string>(
-    initialBuilding.name.toUpperCase()
-  );
   const [nearbyBuilding, setNearbyBuilding] = useState<PixelBuildingDef | null>(null);
   const nearbyBuildingRef = useRef<PixelBuildingDef | null>(null);
   useEffect(() => {
@@ -241,7 +236,6 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
       cameraRef.current.targetY = null;
       cameraRef.current.x = b.entranceX;
       cameraRef.current.y = b.entranceY;
-      setCurrentAreaName(b.name.toUpperCase());
     }
   }, [currentBlockId, uiMode, demoMode]);
 
@@ -364,7 +358,6 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
       cameraRef.current.targetY = null;
       cameraRef.current.x = building.entranceX;
       cameraRef.current.y = building.entranceY;
-      setCurrentAreaName(building.name.toUpperCase());
       setLocal2DWalk(null);
       activePixelWaypointsRef.current = [];
 
@@ -1057,9 +1050,6 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
                 closest = b;
               }
             }
-            if (closest) {
-              setCurrentAreaName(closest.name.toUpperCase());
-            }
             setNearbyBuilding(closest && closestDist < 42 ? closest : null);
           }
         });
@@ -1180,118 +1170,72 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
       {/* Pixi Canvas Mount Target (touch-none ensures native mobile pan & 2-finger pinch-to-zoom) */}
       <div ref={containerRef} className="absolute inset-0 w-full h-full touch-none" />
 
-      {/* Top-Left Sector & Companion Status Pills (Soft Diorama flat surfaces, zero blur, safe-area aware) */}
-      <div className="pointer-events-none absolute top-[calc(4rem+env(safe-area-inset-top,0px))] left-[max(0.75rem,env(safe-area-inset-left,0px))] z-20 flex flex-col gap-1.5 sm:gap-2 max-w-[calc(100vw-5.5rem)]">
-        <div className="pointer-events-auto inline-flex items-center gap-2 self-start rounded-full bg-[#FFFDF9] px-3 py-1.5 border border-[#1D2440]/10 shadow-pill">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-[#16A34A]" />
-          <span className="truncate font-display text-xs font-semibold text-[#1D2440] tracking-wide">
-            {currentAreaName}
-          </span>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => triggerPetEmote('heart')}
-          className="pointer-events-auto inline-flex min-h-[34px] items-center gap-1.5 self-start rounded-full bg-[#FFFDF9] px-3 py-1 border border-[#1D2440]/10 shadow-pill hover:bg-[#F2F1FE] active:scale-95 transition-transform"
+      {/* Slim Unified Right Map Rail (1 quiet capsule: Zoom In, Zoom Out, Recenter, Sprint in Demo) */}
+      {activeSheet === 'none' && ['explore', 'walk', 'arrived'].includes(uiMode) && (
+        <div
+          aria-label="Map controls"
+          className="absolute top-[calc(4.5rem+env(safe-area-inset-top,0px))] right-[max(0.75rem,env(safe-area-inset-right,0px))] z-20 flex flex-col overflow-hidden rounded-[22px] bg-[#FFFDF9] border border-[#1D2440]/10 shadow-pill divide-y divide-[#1D2440]/[0.07]"
         >
-          <PawPrint className="h-3.5 w-3.5 shrink-0 text-[#5A4FE8]" />
-          <span className="truncate text-xs font-bold text-[#1D2440]">
-            {profile.petName || 'Mochi'}
-          </span>
-          <span className="hidden xs:inline sm:inline text-[11px] font-medium text-[#5B6384]">
-            Following
-          </span>
-        </button>
-      </div>
-
-      {/* Top-Right Map & Character Controls (44x44 touch targets, flat Soft Diorama, safe-area aware) */}
-      <div className="absolute top-[calc(4rem+env(safe-area-inset-top,0px))] right-[max(0.75rem,env(safe-area-inset-right,0px))] z-20 flex flex-col gap-1.5 sm:gap-2">
-        <button
-          type="button"
-          onClick={onOpenStudio}
-          title="Character & Pet Studio"
-          aria-label="Open Character & Pet Studio"
-          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#5A4FE8] text-white shadow-pill hover:bg-[#483DD4] active:scale-95 transition-transform"
-        >
-          <Sparkles className="h-5 w-5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => changeZoom(0.25)}
-          title="Zoom In"
-          aria-label="Zoom In"
-          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FFFDF9] text-[#1D2440] border border-[#1D2440]/10 shadow-pill hover:bg-[#F2F1FE] active:scale-95 transition-transform"
-        >
-          <ZoomIn className="h-5 w-5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => changeZoom(-0.25)}
-          title="Zoom Out"
-          aria-label="Zoom Out"
-          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FFFDF9] text-[#1D2440] border border-[#1D2440]/10 shadow-pill hover:bg-[#F2F1FE] active:scale-95 transition-transform"
-        >
-          <ZoomOut className="h-5 w-5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={centerOnPlayer}
-          title="Center on Character"
-          aria-label="Center on Character"
-          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FFFDF9] text-[#5A4FE8] border border-[#1D2440]/10 shadow-pill hover:bg-[#F2F1FE] active:scale-95 transition-transform"
-        >
-          <Compass className="h-5 w-5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            isSprintingRef.current = !isSprintingRef.current;
-            setIsSprinting(isSprintingRef.current);
-          }}
-          title="Toggle Run Speed (Shift)"
-          aria-label="Toggle Run Speed"
-          className={`flex h-11 w-11 items-center justify-center rounded-2xl border shadow-pill active:scale-95 transition-all ${
-            isSprinting
-              ? 'bg-[#5A4FE8] text-white border-[#5A4FE8]'
-              : 'bg-[#FFFDF9] text-[#1D2440] border-[#1D2440]/10 hover:bg-[#F2F1FE]'
-          }`}
-        >
-          <Zap className="h-5 w-5" />
-        </button>
-      </div>
-
-      {/* Nearby Entrance Quick Prompt */}
-      {nearbyBuilding && !local2DWalk && uiMode === 'explore' && activeSheet === 'none' && (
-        <div className="pointer-events-none absolute top-[calc(8.5rem+env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 z-20 max-w-[calc(100vw-7.5rem)]">
           <button
             type="button"
-            onClick={() => handleSelectMapBuilding(nearbyBuilding)}
-            className="pointer-events-auto inline-flex min-h-[38px] items-center gap-2 rounded-full bg-[#FFFDF9] px-3.5 py-1.5 border border-[#1D2440]/10 shadow-pill hover:bg-[#F2F1FE] active:scale-95 transition-transform"
+            onClick={() => changeZoom(0.25)}
+            title="Zoom In"
+            aria-label="Zoom In"
+            className="flex h-11 w-11 items-center justify-center text-[#1D2440] hover:bg-[#F2F1FE] active:bg-[#E4E1FD] transition-colors"
           >
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#5A4FE8]" />
-            <span className="truncate font-display text-xs font-semibold text-[#1D2440]">
-              {nearbyBuilding.name}
-            </span>
-            <span className="shrink-0 rounded-full bg-[#5A4FE8] px-2 py-0.5 text-[10px] font-bold text-white">
-              Go
-            </span>
+            <ZoomIn className="h-[18px] w-[18px]" />
           </button>
+
+          <button
+            type="button"
+            onClick={() => changeZoom(-0.25)}
+            title="Zoom Out"
+            aria-label="Zoom Out"
+            className="flex h-11 w-11 items-center justify-center text-[#1D2440] hover:bg-[#F2F1FE] active:bg-[#E4E1FD] transition-colors"
+          >
+            <ZoomOut className="h-[18px] w-[18px]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={centerOnPlayer}
+            title="Center on Character"
+            aria-label="Center on Character"
+            className="flex h-11 w-11 items-center justify-center text-[#5A4FE8] hover:bg-[#F2F1FE] active:bg-[#E4E1FD] transition-colors"
+          >
+            <Compass className="h-[18px] w-[18px]" />
+          </button>
+
+          {demoMode && (
+            <button
+              type="button"
+              onClick={() => {
+                isSprintingRef.current = !isSprintingRef.current;
+                setIsSprinting(isSprintingRef.current);
+              }}
+              title="Toggle Run Speed (Shift)"
+              aria-label="Toggle Run Speed"
+              className={`flex h-11 w-11 items-center justify-center transition-colors ${
+                isSprinting
+                  ? 'bg-[#5A4FE8] text-white'
+                  : 'text-[#1D2440] hover:bg-[#F2F1FE]'
+              }`}
+            >
+              <Zap className="h-[18px] w-[18px]" />
+            </button>
+          )}
         </div>
       )}
 
-      {/* Virtual D-Pad (auto-hides during sheets/walk cards so it never overlaps mobile HUDs) */}
+      {/* Compact Virtual D-Pad (Demo Mode Explore Only — clear of unified bottom dock & Netlify badge) */}
       {showDpad && (
-        <div className="pointer-events-auto fixed bottom-[calc(10.75rem+env(safe-area-inset-bottom,0px))] left-[max(0.75rem,env(safe-area-inset-left,0px))] md:bottom-6 md:left-5 z-20 touch-none">
-          <div className="relative h-28 w-28 rounded-full bg-[#FFFDF9] border border-[#1D2440]/10 shadow-pill p-1.5 touch-none">
+        <div className="pointer-events-auto fixed bottom-[calc(11.75rem+env(safe-area-inset-bottom,0px))] left-[max(0.75rem,env(safe-area-inset-left,0px))] md:bottom-6 md:left-5 z-20 touch-none">
+          <div className="relative h-24 w-24 rounded-full bg-[#FFFDF9] border border-[#1D2440]/10 shadow-pill p-1 touch-none">
             <button
               type="button"
               aria-label="Walk North"
               {...dpadPointerProps('up')}
-              className="absolute top-1 left-9 flex h-9 w-10 items-center justify-center rounded-t-xl bg-[#F7F4EC] text-[#1D2440] touch-none active:bg-[#E4E1FD] active:text-[#5A4FE8]"
+              className="absolute top-1 left-8 flex h-7 w-8 items-center justify-center rounded-t-xl bg-[#F7F4EC] text-[#1D2440] touch-none active:bg-[#E4E1FD] active:text-[#5A4FE8]"
             >
               <ChevronUp className="h-4 w-4 stroke-[2.5]" />
             </button>
@@ -1299,7 +1243,7 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
               type="button"
               aria-label="Walk South"
               {...dpadPointerProps('down')}
-              className="absolute bottom-1 left-9 flex h-9 w-10 items-center justify-center rounded-b-xl bg-[#F7F4EC] text-[#1D2440] touch-none active:bg-[#E4E1FD] active:text-[#5A4FE8]"
+              className="absolute bottom-1 left-8 flex h-7 w-8 items-center justify-center rounded-b-xl bg-[#F7F4EC] text-[#1D2440] touch-none active:bg-[#E4E1FD] active:text-[#5A4FE8]"
             >
               <ChevronDown className="h-4 w-4 stroke-[2.5]" />
             </button>
@@ -1307,7 +1251,7 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
               type="button"
               aria-label="Walk West"
               {...dpadPointerProps('left')}
-              className="absolute top-9 left-1 flex h-10 w-9 items-center justify-center rounded-l-xl bg-[#F7F4EC] text-[#1D2440] touch-none active:bg-[#E4E1FD] active:text-[#5A4FE8]"
+              className="absolute top-8 left-1 flex h-8 w-7 items-center justify-center rounded-l-xl bg-[#F7F4EC] text-[#1D2440] touch-none active:bg-[#E4E1FD] active:text-[#5A4FE8]"
             >
               <ChevronLeft className="h-4 w-4 stroke-[2.5]" />
             </button>
@@ -1315,20 +1259,20 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
               type="button"
               aria-label="Walk East"
               {...dpadPointerProps('right')}
-              className="absolute top-9 right-1 flex h-10 w-9 items-center justify-center rounded-r-xl bg-[#F7F4EC] text-[#1D2440] touch-none active:bg-[#E4E1FD] active:text-[#5A4FE8]"
+              className="absolute top-8 right-1 flex h-8 w-7 items-center justify-center rounded-r-xl bg-[#F7F4EC] text-[#1D2440] touch-none active:bg-[#E4E1FD] active:text-[#5A4FE8]"
             >
               <ChevronRight className="h-4 w-4 stroke-[2.5]" />
             </button>
-            <div className="pointer-events-none absolute top-9 left-9 flex h-10 w-10 items-center justify-center rounded-lg bg-[#FFFDF9]">
-              <Footprints className="h-4 w-4 text-[#5A4FE8]" />
+            <div className="pointer-events-none absolute top-8 left-8 flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFFDF9]">
+              <Footprints className="h-3.5 w-3.5 text-[#5A4FE8]" />
             </div>
           </div>
         </div>
       )}
 
-      {/* Local 2D Destination / Walk / Arrival Card (for 2D-only map buildings like Cricket, Football, Parking, Canteen, Basketball) */}
+      {/* Local 2D Destination / Walk / Arrival Card (lifted clear above Netlify bottom-right badge on mobile) */}
       {local2DWalk && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto flex w-full max-w-[430px] flex-col justify-end px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto flex w-full max-w-[430px] flex-col justify-end px-4 pb-[max(3.75rem,calc(3.5rem+env(safe-area-inset-bottom,0px)))] md:pb-4">
           {local2DWalk.phase === 'preview' && (
             <div className="pointer-events-auto rounded-[28px] bg-[#FFFDF9] p-5 border border-[#1D2440]/10 shadow-sheet">
               <div className="flex items-start justify-between gap-3">
@@ -1389,23 +1333,23 @@ export const PixelCampusWorld: React.FC<PixelCampusWorldProps> = ({ onOpenStudio
           {local2DWalk.phase === 'walk' && (
             <div className="pointer-events-auto rounded-[28px] bg-[#FFFDF9] p-4 border border-[#1D2440]/10 shadow-sheet">
               <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="truncate font-display text-base font-semibold text-[#1D2440]">
-                    Walking to {local2DWalk.building.name}
-                  </div>
-                  <div className="text-xs font-medium text-[#5B6384]">
-                    {local2DWalk.route.distanceM} m · ~{local2DWalk.route.estimatedMinutes} min · est.{' '}
-                    {Math.max(10, Math.round(local2DWalk.route.distanceM / 0.74))} steps
-                  </div>
-                </div>
                 <button
                   type="button"
                   onClick={stopLocal2DWalk}
-                  className="min-h-[44px] inline-flex items-center gap-1.5 rounded-2xl bg-[#FFEBEB] px-4 font-sans text-xs font-bold text-[#9E2222]"
+                  className="min-h-[40px] shrink-0 inline-flex items-center gap-1.5 rounded-full bg-[#FFEBEB] px-3.5 font-display text-xs font-bold text-[#9E2222]"
                 >
-                  <Square className="h-3.5 w-3.5 fill-current" />
+                  <Square className="h-3 w-3 fill-current" />
                   <span>Stop</span>
                 </button>
+                <div className="min-w-0 flex-1 text-right">
+                  <div className="truncate font-display text-base font-semibold text-[#1D2440]">
+                    {local2DWalk.building.name}
+                  </div>
+                  <div className="text-xs font-medium text-[#5B6384] tabular-nums">
+                    {local2DWalk.route.distanceM} m · ~{local2DWalk.route.estimatedMinutes} min ·{' '}
+                    {Math.max(10, Math.round(local2DWalk.route.distanceM / 0.74))} steps
+                  </div>
+                </div>
               </div>
             </div>
           )}

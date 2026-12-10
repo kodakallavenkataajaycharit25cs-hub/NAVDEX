@@ -1,4 +1,4 @@
-import { Box, Map as MapIcon } from 'lucide-react';
+import { Menu, Sparkles } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { LiveGpsControl } from './ui/LiveGpsControl';
 import { PixelCampusWorld } from './pixel/PixelCampusWorld';
@@ -8,26 +8,25 @@ import { AuthAndOnboardingModal } from './ui/AuthAndOnboardingModal';
 import { BottomSheets } from './ui/BottomSheets';
 import { HomeExploreHUD } from './ui/HomeExploreHUD';
 import { WalkAndArrivalHUD } from './ui/WalkAndArrivalHUD';
-import { CampusWorldCanvas } from './world/CampusWorldCanvas';
 
 export const App: React.FC = () => {
   const announcement = useCampusStore((s) => s.announcement);
   const uiMode = useCampusStore((s) => s.uiMode);
+  const activeSheet = useCampusStore((s) => s.activeSheet);
   const setUIMode = useCampusStore((s) => s.setUIMode);
+  const setActiveSheet = useCampusStore((s) => s.setActiveSheet);
 
-
-  // View Mode: 'pixel' (final 2D world & character designs) vs '3d' (3D clay diorama)
-  const [worldView, setWorldView] = useState<'pixel' | '3d'>('pixel');
   const [pixelStudioOpen, setPixelStudioOpen] = useState(false);
 
-  // Case 001: Open 2D PixelCustomizationStudio for avatar/pet onboarding in 2D mode, and close it when switching to 3D
+  // Case 001: Open 2D PixelCustomizationStudio for avatar/pet onboarding
   useEffect(() => {
-    if (worldView === 'pixel' && (uiMode === 'onboarding-avatar' || uiMode === 'onboarding-pet')) {
+    if (uiMode === 'onboarding-avatar' || uiMode === 'onboarding-pet') {
       setPixelStudioOpen(true);
-    } else if (worldView === '3d') {
-      setPixelStudioOpen(false);
     }
-  }, [uiMode, worldView]);
+  }, [uiMode]);
+
+  const showTopChrome =
+    activeSheet === 'none' && ['explore', 'walk', 'arrived'].includes(uiMode);
 
   return (
     <main className="relative h-[100dvh] w-screen overflow-hidden select-none bg-[#2B7A3B]">
@@ -36,50 +35,42 @@ export const App: React.FC = () => {
         {announcement}
       </div>
 
-      {/* Campus World Renderers: 2D Pixel World (Final World & Character Designs) vs 3D Clay Diorama */}
-      {worldView === 'pixel' ? (
-        <PixelCampusWorld onOpenStudio={() => setPixelStudioOpen(true)} />
-      ) : (
-        <CampusWorldCanvas />
-      )}
+      {/* 2D Campus World Renderer */}
+      <PixelCampusWorld onOpenStudio={() => setPixelStudioOpen(true)} />
 
-      {/* Top Floating View Mode Switcher (Soft Diorama flat surfaces, zero blur, zero emoji, safe-area aware) */}
+      {/* Clean Single-Row Top Bar (Live GPS left · Avatar Studio & Menu orbs right — zero 3D toggle) */}
       <header className="pointer-events-none fixed top-[max(0.75rem,env(safe-area-inset-top,0px))] inset-x-0 z-30 mx-auto flex w-full max-w-[430px] items-center justify-between gap-2 px-3 sm:px-4">
         <LiveGpsControl />
-        <div className="pointer-events-auto flex shrink-0 items-center rounded-full bg-[#FFFDF9] p-1 border border-[#1D2440]/10 shadow-pill">
-          <button
-            type="button"
-            onClick={() => setWorldView('pixel')}
-            className={`flex min-h-[32px] items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold transition-colors ${
-              worldView === 'pixel'
-                ? 'bg-[#5A4FE8] text-white'
-                : 'text-[#5B6384] hover:text-[#1D2440]'
-            }`}
-          >
-            <MapIcon className="h-3.5 w-3.5 shrink-0" />
-            <span>2D World</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setWorldView('3d')}
-            className={`flex min-h-[32px] items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold transition-colors ${
-              worldView === '3d'
-                ? 'bg-[#5A4FE8] text-white'
-                : 'text-[#5B6384] hover:text-[#1D2440]'
-            }`}
-          >
-            <Box className="h-3.5 w-3.5 shrink-0" />
-            <span>3D Clay</span>
-          </button>
-        </div>
+        {showTopChrome && (
+          <div className="pointer-events-auto flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPixelStudioOpen(true)}
+              title="Character & Pet Studio"
+              aria-label="Open Character & Pet Studio"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-[#5A4FE8] text-white shadow-pill hover:bg-[#483DD4] active:scale-95 transition-transform"
+            >
+              <Sparkles className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSheet('menu')}
+              title="Open campus menu"
+              aria-label="Open campus menu"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FFFDF9] text-[#1D2440] border border-[#1D2440]/10 shadow-pill hover:text-[#5A4FE8] active:scale-95 transition-transform"
+            >
+              <Menu className="h-5 w-5 stroke-[2.2]" />
+            </button>
+          </div>
+        )}
       </header>
 
       {/* Centered 430px Max-Width Soft Diorama HUD & Sheet Layers */}
       <HomeExploreHUD />
       <WalkAndArrivalHUD />
       <BottomSheets />
-      {/* Case 001: Suppress 3D avatar/pet studio stages while 2D PixelCustomizationStudio owns them */}
-      <AuthAndOnboardingModal suppressStudio={worldView === 'pixel'} />
+      {/* Case 001: 2D PixelCustomizationStudio exclusively owns avatar/pet customization */}
+      <AuthAndOnboardingModal suppressStudio />
 
       {/* 2D Pixel Character & Pet Customization Studio */}
       <PixelCustomizationStudio

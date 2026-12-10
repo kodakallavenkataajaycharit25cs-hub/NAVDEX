@@ -144,7 +144,7 @@ const RAW_PIXEL_BUILDINGS: RawBuildingDef[] = [
     w: 108,
     h: 62,
     entranceX: 948,
-    entranceY: 98,
+    entranceY: 94,
     roadNodeId: 'N_GATE',
     color: '#FFC9B0',
   },
@@ -541,10 +541,12 @@ export interface PixelRoadNode {
 }
 
 export const PIXEL_ROAD_NODES: Record<string, PixelRoadNode> = {
-  // Case 004: North Main Gate Avenue directly links Main Gate to ECE/CSE/AIML/IT without detouring around Gallery
-  N_GATE:       { id: 'N_GATE',       x: 948,  y: 98  },
-  N_ADM_NORTH:  { id: 'N_ADM_NORTH',  x: 810,  y: 96  },
-  N_NW_CORNER:  { id: 'N_NW_CORNER',  x: 666,  y: 96  },
+  // Case 004: North Main Gate Avenue directly links Main Gate to ECE/CSE/AIML/IT, contouring cleanly above Admin's facade
+  N_GATE:       { id: 'N_GATE',       x: 948,  y: 94  },
+  N_ADM_NE:     { id: 'N_ADM_NE',     x: 846,  y: 92  },
+  N_ADM_NORTH:  { id: 'N_ADM_NORTH',  x: 800,  y: 78  },
+  N_ADM_NW:     { id: 'N_ADM_NW',     x: 754,  y: 92  },
+  N_NW_CORNER:  { id: 'N_NW_CORNER',  x: 666,  y: 92  },
 
   N_CANTEEN_NW: { id: 'N_CANTEEN_NW', x: 956,  y: 104 },
   N_CANTEEN_W:  { id: 'N_CANTEEN_W',  x: 956,  y: 128 },
@@ -597,8 +599,10 @@ export const PIXEL_ROAD_NODES: Record<string, PixelRoadNode> = {
 
 export const PIXEL_ROAD_EDGES: Array<[string, string]> = [
   // Case 004: Direct North Main Gate Avenue (shortest path between West Tech Wing & Main Gate)
-  ['N_GATE', 'N_ADM_NORTH'],
-  ['N_ADM_NORTH', 'N_NW_CORNER'],
+  ['N_GATE', 'N_ADM_NE'],
+  ['N_ADM_NE', 'N_ADM_NORTH'],
+  ['N_ADM_NORTH', 'N_ADM_NW'],
+  ['N_ADM_NW', 'N_NW_CORNER'],
   ['N_NW_CORNER', 'N_ECE_EAST'],
 
   // Main Gate -> Canteen / Basketball / East Spine

@@ -60,7 +60,7 @@ export const WalkAndArrivalHUD: React.FC = () => {
 
   if (uiMode === 'arrived') {
     return (
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto flex w-full max-w-[430px] flex-col justify-end px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto flex w-full max-w-[430px] flex-col justify-end px-4 pt-4 pb-[max(3.75rem,calc(3.5rem+env(safe-area-inset-bottom,0px)))] md:pb-4">
         <motion.div
           role="dialog"
           aria-label="Destination arrival celebration"
@@ -131,7 +131,7 @@ export const WalkAndArrivalHUD: React.FC = () => {
     demoSpeed === 0 ? '0.0 m/s (Sitting)' : demoSpeed === 4 ? '5.4 m/s (4×)' : '1.4 m/s';
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 mx-auto flex w-full max-w-[430px] flex-col justify-end px-3 sm:px-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 mx-auto flex w-full max-w-[430px] flex-col justify-end px-3 sm:px-4 pb-[max(3.75rem,calc(3.5rem+env(safe-area-inset-bottom,0px)))] md:pb-5">
       {/* Demo Mode Pacing Pill (Pass 3 — 3A: Pause / Pet Sits · 1x · 4x Fast-Forward) */}
       <AnimatePresence>
         {demoMode && (
@@ -210,33 +210,33 @@ export const WalkAndArrivalHUD: React.FC = () => {
           </div>
         </div>
 
-        {/* Declutter Rule 7.2: Two Stat Chips (Speed, Est. Steps) + ETA Pill + Stop */}
+        {/* Stop cleanly on left + telemetry chips on right (zero overlap with Netlify bottom-right badge) */}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#1D2440]/[0.07]">
-          <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F1EA] px-2.5 py-1 text-xs font-semibold text-[#1D2440]">
-              <Gauge className="h-3.5 w-3.5 shrink-0 text-[#5A4FE8]" />
-              {speedLabel}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F1EA] px-2.5 py-1 text-xs font-semibold text-[#1D2440]">
-              <Footprints className="h-3.5 w-3.5 shrink-0 text-[#5A4FE8]" />
-              ~{remainingSteps} steps
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#EDE9FE] px-2.5 py-1 text-xs font-bold text-[#5A4FE8]">
-              <Navigation className="h-3 w-3 shrink-0" />
-              {remainingMin} min
-            </span>
-          </div>
-
           <motion.button
             type="button"
             whileTap={{ scale: 0.94 }}
             onClick={() => stopWalk()}
             aria-label="Stop walking navigation"
-            className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full bg-[#FEE2E2] px-3.5 py-1.5 font-display text-xs font-bold text-[#991B1B]"
+            className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full bg-[#FFEBEB] px-3.5 py-1.5 font-display text-xs font-bold text-[#9E2222]"
           >
             <Square className="h-3 w-3 fill-current" />
             <span>Stop</span>
           </motion.button>
+
+          <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#F7F4EC] px-2.5 py-1 text-xs font-semibold text-[#1D2440]">
+              <Gauge className="h-3.5 w-3.5 shrink-0 text-[#5A4FE8]" />
+              {speedLabel}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#F7F4EC] px-2.5 py-1 text-xs font-semibold text-[#1D2440]">
+              <Footprints className="h-3.5 w-3.5 shrink-0 text-[#5A4FE8]" />
+              ~{remainingSteps} steps
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#F2F1FE] px-2.5 py-1 text-xs font-bold text-[#5A4FE8]">
+              <Navigation className="h-3 w-3 shrink-0" />
+              {remainingMin} min
+            </span>
+          </div>
         </div>
       </motion.div>
     </div>

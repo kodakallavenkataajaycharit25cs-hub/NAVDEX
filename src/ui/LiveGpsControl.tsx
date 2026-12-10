@@ -24,16 +24,17 @@ export function LiveGpsControl() {
   }, [demo]);
   if (sheet !== 'none' || !['explore', 'walk', 'arrived'].includes(mode)) return null;
   const age = fix ? Math.max(0, Math.floor((now - fix.timestamp) / 1000)) : 0;
-  return <div className="pointer-events-auto relative rounded-full bg-white px-3 py-2 text-xs shadow-pill">
-    {demo ? <button className="font-bold" onClick={() => setDemo(false)}>Use my location</button> :
+  const isLive = status === 'Live GPS' && age < 15;
+  return <div className="pointer-events-auto relative flex min-h-[44px] items-center rounded-full bg-[#FFFDF9] px-3.5 text-xs text-[#1D2440] border border-[#1D2440]/10 shadow-pill">
+    {demo ? <button className="inline-flex items-center gap-2 font-bold" onClick={() => setDemo(false)}><span className="h-2 w-2 rounded-full bg-[#5A4FE8]" /><span>Use my location</span></button> :
       <details>
-        <summary className="cursor-pointer font-bold">{status === 'Live GPS' && age < 15 ? 'GPS · ±' + Math.round(fix?.accuracy ?? 0) + ' m' : 'GPS · Check signal'}</summary>
-        <div className="absolute left-0 top-full mt-2 w-64 rounded-xl bg-white p-3 shadow-pill">
+        <summary className="cursor-pointer list-none font-bold inline-flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${isLive ? 'bg-[#16A34A]' : 'bg-[#F59E0B]'}`} /><span>{isLive ? 'GPS · ±' + Math.round(fix?.accuracy ?? 0) + ' m' : 'GPS · Check signal'}</span></summary>
+        <div className="absolute left-0 top-full mt-2 w-64 rounded-2xl bg-[#FFFDF9] p-3 border border-[#1D2440]/10 shadow-pill">
           <p role="status">{status === 'Live GPS' && age >= 15 ? 'Waiting for a fresh location…' : status}</p>
-          {fix && <p>Last map update {age} s ago · ±{Math.round(fix.accuracy)} m</p>}
-          {reading && <p>Phone reading {reading.coords.latitude.toFixed(6)}, {reading.coords.longitude.toFixed(6)} · ±{Math.round(reading.coords.accuracy)} m · {new Date(reading.timestamp).toLocaleTimeString()}</p>}
-          <button className="mr-3 py-2 font-bold" onClick={() => setDemo(true)}>Stop GPS</button>
-          <button className="py-2 underline" onClick={() => retry(n => n + 1)}>Retry</button>
+          {fix && <p className="mt-1 text-[#5B6384]">Last map update {age} s ago · ±{Math.round(fix.accuracy)} m</p>}
+          {reading && <p className="mt-1 text-[11px] text-[#5B6384]">Phone reading {reading.coords.latitude.toFixed(6)}, {reading.coords.longitude.toFixed(6)} · ±{Math.round(reading.coords.accuracy)} m · {new Date(reading.timestamp).toLocaleTimeString()}</p>}
+          <button className="mr-3 py-2 font-bold text-[#5A4FE8]" onClick={() => setDemo(true)}>Stop GPS</button>
+          <button className="py-2 underline text-[#1D2440]" onClick={() => retry(n => n + 1)}>Retry</button>
         </div>
       </details>}
   </div>;

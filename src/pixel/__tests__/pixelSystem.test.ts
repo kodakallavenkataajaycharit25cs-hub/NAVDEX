@@ -129,10 +129,10 @@ describe('Pixel System: Final World Design Map, Collision & Road A*', () => {
     }
 
     // Mid-segment edge projection must not backtrack behind start position
-    const midRoute = findPixelMapRoute({ x: 760, y: 96 }, 'GATE');
+    const midRoute = findPixelMapRoute({ x: 710, y: 92 }, 'GATE');
     expect(midRoute.ok).toBe(true);
     for (const wp of midRoute.waypoints) {
-      expect(wp.x).toBeGreaterThanOrEqual(759);
+      expect(wp.x).toBeGreaterThanOrEqual(709);
     }
 
     // Exact Dijkstra reference check across all 420 ordered pairs

@@ -138,7 +138,7 @@ export const BottomSheets: React.FC = () => {
             aria-modal="true"
             aria-label={`Campus ${activeSheet} sheet`}
             style={{ overscrollBehavior: 'contain' }}
-            className="pointer-events-auto relative z-10 mx-auto w-full max-w-[430px] max-h-[82dvh] overflow-y-auto rounded-t-[28px] bg-[#FFFDF9] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] pt-3.5 shadow-sheet border-t border-[#1D2440]/10"
+            className="pointer-events-auto relative z-10 mx-auto w-full max-w-[430px] max-h-[82dvh] overflow-y-auto rounded-t-[28px] bg-[#FFFDF9] px-5 pb-[max(3.75rem,calc(3.5rem+env(safe-area-inset-bottom,0px)))] md:pb-6 pt-3.5 shadow-sheet border-t border-[#1D2440]/10"
           >
             {/* Drag Handle Pill */}
             <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-[#1D2440]/15" />
